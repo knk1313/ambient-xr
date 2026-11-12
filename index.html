@@ -1,12 +1,15 @@
 <!doctype html>
-<html>
+<html lang="ja">
   <head>
     <meta charset="utf-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, shrink-to-fit=no"
     />
-    <link rel="icon" href="data:," />
+    <!-- PWA（Issue #20）。マニフェストとアイコンは、ページの場所によらないよう / から書く -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0e1a24" />
+    <link rel="icon" href="/icons/icon-192.png" />
     <title>ambient-xr</title>
   </head>
   <body style="margin: 0">
