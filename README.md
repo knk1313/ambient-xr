@@ -60,16 +60,26 @@ npm run build
     ├── index.ts                  # World.create() と、システムの登録
     ├── assets.ts                 # アセットの一覧
     ├── components.ts             # コンポーネントの一覧
-    ├── environment/              # 環境の入力、風景・自然音のパラメーターへの変換、切り替えの移り変わり
-    ├── environment-runtime.ts    # 体験の中で共有する環境のコントローラー
-    ├── atmosphere.ts             # 時刻と天気で、空・太陽と月の光・環境光・霧を変えるシステム
-    ├── rain.ts                   # 雨粒を降らせるシステム
-    ├── place.ts                  # 選んだ場所のシーンを読み込むシステム
-    ├── water.ts                  # 小川と海の波を動かすシステム
+    ├── environment/              # 環境の入力と、風景・自然音への変換（純粋な関数。Nodeでテストする）
+    │   ├── state.ts              # 入力の型（利用者が選ぶ場所と天気、時刻、雨の強さ）
+    │   ├── clock.ts              # 経過時間から、時刻と雨の強さを進める
+    │   ├── config.ts             # 対応表（空の色、太陽、霧、風、音量など）
+    │   ├── scene-params.ts       # 風景のパラメーターへの変換
+    │   ├── soundscape-params.ts  # 自然音の音量への変換
+    │   ├── blend.ts              # 切り替えのときの補間
+    │   └── controller.ts         # 選択と経過時間を持ち、切り替えの移り変わりを作る
+    ├── runtime/
+    │   ├── environment.ts        # 体験の中で共有する環境のコントローラー
+    │   └── dev-hooks.ts          # 開発中に、コンソールから環境を変えるための関数（window.ambient）
+    ├── systems/
+    │   ├── atmosphere.ts         # 時刻と天気で、空・太陽と月の光・環境光・霧を変える
+    │   ├── rain.ts               # 雨粒を降らせる
+    │   ├── place.ts              # 選んだ場所のシーンを読み込む
+    │   ├── water.ts              # 小川と海の波を動かす
+    │   └── fps-meter.ts          # 開発中のフレームレートの表示
     ├── scene-assets/             # 手続きで作る3Dの部品（木、茂み、岩、地面、小川、砂浜、海）
     │   └── lib/                  # 部品作りの道具、地形の配置、水面の素材
-    ├── fps-meter.ts              # 開発中のフレームレートの表示
-    └── dev-hooks.ts              # 開発中に、コンソールから環境を変えるための関数（window.ambient）
+    └── lib/                      # どこからも依存しない道具（乱数、数値の補間）
 ```
 
 場所は森と海辺の2つで、`public/scenes/`にシーンが1つずつある。最初は森から始まる。場所を切り替えると、霧で景色を隠している間にシーンを入れ替える。
