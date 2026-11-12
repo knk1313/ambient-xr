@@ -1,0 +1,16 @@
+# 依存パッケージの更新を、週に1回PRで届ける。
+# directory はマニフェスト（package.json）のある場所に合わせる。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # 開発用の依存の小さな更新（minor・patch）は1つのPRにまとめる
+      development:
+        dependency-type: development
+        update-types: [minor, patch]
+    # 大きな版上げを止めたい依存があれば ignore に書く（理由もコメントで残す）
+    # IWSDK は three を super-three の版に固定して使うため、上げるときは IWSDK の対応版に合わせる
+    open-pull-requests-limit: 5
