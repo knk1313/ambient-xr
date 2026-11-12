@@ -19,6 +19,9 @@ import {
 import { clamp01, lerpRgb, sampleSky } from './keyframes.js';
 import { type EnvironmentState, normalizeState, periodForHour, type TimePeriod } from './state.js';
 
+/** 太陽が地平線の下のこの角度（度）に沈むまでは、空に明るさを残す（市民薄明） */
+const TWILIGHT_DEG = 6;
+
 /** 天体の位置。方位は北を 0度、東を 90度とする時計回りの角度、高度は地平線を 0度とする角度 */
 export interface CelestialPosition {
   azimuthDeg: number;
@@ -65,8 +68,11 @@ export function toSceneParams(state: EnvironmentState): SceneParams {
 
   const clearSky = sampleSky(SKY_KEYFRAMES, s.hour);
   const sun = sunPosition(s.hour);
-  // 夜は灰色に寄せすぎると明るくなるため、空の明るさに合わせて曇りの色を暗くする
-  const daylight = clamp01(Math.sin((Math.max(0, sun.elevationDeg) * Math.PI) / 180) * 2);
+  // 空の明るさ（0〜1）。日の入りの後も、太陽が地平線の 6度下に沈むまで（薄明）は明るさを残す。
+  // 夜は灰色に寄せすぎると明るくなるため、この明るさに合わせて曇りの色を暗くする
+  const daylight = clamp01(
+    Math.sin((Math.max(0, sun.elevationDeg + TWILIGHT_DEG) * Math.PI) / 180) * 2.5,
+  );
   const overcast = lerpRgb([0.03, 0.03, 0.04], OVERCAST_SKY, daylight);
   const sky = {
     zenith: lerpRgb(clearSky.zenith, overcast, cloudCover * 0.8),

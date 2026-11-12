@@ -54,9 +54,25 @@ src/index.ts          World.create() と、システムの登録
 src/assets.ts         アセットの一覧
 src/components.ts     コンポーネントの一覧
 src/fps-meter.ts      開発中のフレームレートの表示
-src/environment/      環境の入力（利用者が選ぶ場所と天気、時刻と雨の強さの進み方）と、風景・自然音のパラメーターへの変換
+src/environment/      環境の入力（利用者が選ぶ場所と天気、時刻と雨の強さの進み方）、風景・自然音のパラメーターへの変換、切り替えの移り変わり
+src/environment-runtime.ts  体験の中で共有する環境のコントローラー
+src/atmosphere.ts     時刻と天気で、空・太陽と月の光・環境光・霧を変えるシステム
+src/rain.ts           雨粒を降らせるシステム
+src/dev-hooks.ts      開発中に、コンソールから環境を変えるための関数（window.ambient）
+src/scene-assets/     手続きで作る3Dの部品（今は仮の地面だけ）
 public/scenes/        シーンの構成（JSON）
 public/ui/            VR空間のUIのパネル（UIKitML）
 ```
 
-今のシーンは、IWSDKの作成ツールが置いた見本（ロボットと案内のパネル）のままである。M2で風景を作るときに置き換える。
+今のシーンは、仮の地面だけである。森と海辺の風景は#9と#10で作る。
+
+### 開発中に環境を変える
+
+場所と天気を選ぶ操作（#12）ができるまでは、ブラウザーのコンソールから変える。
+
+```js
+ambient.select({ weather: 'rain' }); // 雨にする（4秒かけて移り変わる）
+ambient.select({ place: 'coast' });  // 海辺にする
+ambient.setHour(18);                 // 時刻を18時にする
+ambient.state();                     // 今の環境
+```

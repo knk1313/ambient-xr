@@ -1,23 +1,18 @@
-/**
- * Copyright (c) Meta Platforms, Inc. and affiliates.
- *
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
- */
-
 import { World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
+import { AtmosphereSystem } from './atmosphere.js';
+import { installDevHooks } from './dev-hooks.js';
 import { FpsMeterSystem } from './fps-meter.js';
-import { PanelSystem } from './panel.js';
-import { RobotSystem } from './robot.js';
+import { RainSystem } from './rain.js';
 
 World.create(
   document.getElementById('scene-container') as HTMLDivElement,
   projectOptions,
 ).then((world) => {
-  world.registerSystem(RobotSystem);
-  world.registerSystem(PanelSystem);
+  world.registerSystem(AtmosphereSystem);
+  world.registerSystem(RainSystem);
   if (import.meta.env.DEV) {
     world.registerSystem(FpsMeterSystem);
+    installDevHooks();
   }
 });
