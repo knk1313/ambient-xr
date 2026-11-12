@@ -9,7 +9,7 @@ import {
 import type { Place, Weather } from '../environment/state.js';
 import { environment } from '../runtime/environment.js';
 import { uiState } from '../runtime/ui-state.js';
-import { placeInFront } from './placement.js';
+import { placeInFront } from './head.js';
 
 /** パネルの大きさの倍率。UIKit の単位は cm なので、幅約380 → 約38cm */
 const PANEL_SCALE = 0.1;
