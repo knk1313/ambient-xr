@@ -20,6 +20,8 @@ export function installDevHooks(): void {
     setHour: (hour: number) => environment.setElapsed(wrapHour(hour - CLOCK.startHour) * CLOCK.secondsPerHour),
     state: () => environment.state(),
     scene: () => environment.sceneParams(),
+    /** 場所の切り替えで景色を隠す霧の濃さ（0〜1） */
+    veil: () => environment.placeVeil(),
     /** 操作の UI の状態（パネルが開いているか、案内の段階、ボタンの位置） */
     ui: () => uiState,
     /** 自然音の状態（鳴っているか、空間かステレオか、左右の耳の音の大きさ） */
@@ -27,6 +29,8 @@ export function installDevHooks(): void {
       running: soundscape().running,
       mode: soundscape().mode,
       recordings: [...loadedRecordings],
+      /** HRTF の処理につながっている点の数（鳴っていない点は外す） */
+      activeVoices: soundscape().activeVoices,
       ...soundscape().levels(),
     }),
     /** 1つの音だけを鳴らす（例：'birds'）。null ですべてに戻す */
