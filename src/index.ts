@@ -17,6 +17,21 @@ World.create(
   world.registerSystem(WaterSystem);
   world.registerSystem(SelectorSystem);
   world.registerSystem(HintSystem);
+  // Quest にインストールしたアプリ（TWA）として起動したときは、すぐ VR 空間に入る（Issue #20）。
+  // アプリ一覧のアイコンを押したことが利用者の操作になる。getDigitalGoodsService は TWA の中にしかないため、
+  // ブラウザーのタブで開いたときは今までどおり「Enter XR」のボタンから入る
+  const nav = navigator as Navigator & {
+    xr?: { isSessionSupported?: (mode: string) => Promise<boolean> };
+  };
+  if ('getDigitalGoodsService' in window && nav.xr?.isSessionSupported) {
+    nav.xr
+      .isSessionSupported('immersive-vr')
+      .then((supported) => {
+        if (supported) world.launchXR();
+      })
+      .catch(() => {});
+  }
+
   // 開発中だけ使うものは、本番のビルドに含めないよう、ここで読み込む
   if (import.meta.env.DEV) {
     const { FpsMeterSystem } = await import('./systems/fps-meter.js');
