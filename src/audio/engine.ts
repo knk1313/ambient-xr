@@ -7,43 +7,19 @@
  */
 
 import { SOUNDS, type Sound, type SoundscapeParams } from '../environment/soundscape-params.js';
-import { EMITTERS, emitterCount } from './emitters.js';
-import { createProceduralSource, type SoundSource } from './synth.js';
+import { EAR_HEIGHT, GAIN_SMOOTHING, MAX_DISTANCE, MODE_FADE, SOUND_TUNING } from './config.js';
+import { type Emitter, EMITTERS, emitterCount } from './emitters.js';
+import type { SoundSource } from './source.js';
+import { createProceduralSource } from './synth.js';
 
 export type AudioMode = 'spatial' | 'stereo';
 
-/** 音ごとの基本の音量。自然音のパラメーター（0〜1）にこれを掛ける。全体の釣り合いはここで決める */
-const MIX: Record<Sound, number> = {
-  rain: 0.9,
-  wind: 0.6,
-  waves: 0.9,
-  stream: 0.6,
-  birds: 0.35,
-  insects: 0.2,
-};
-/**
- * 音ごとの、音量が下がり始める距離（m）。波や風のように広い範囲から聞こえる音は大きくし、遠くても小さくなりすぎないようにする。
- * 距離による減り方は inverse（refDistance / 距離）
- */
-const REF_DISTANCE: Record<Sound, number> = {
-  rain: 3,
-  wind: 15,
-  waves: 12,
-  stream: 8,
-  birds: 8,
-  insects: 3,
-};
-
 /** 原点（利用者の立つ位置）で聞いたときの、距離による音量の下がり方。ステレオの経路にも同じ下がり方を掛ける */
-function attenuationAtOrigin(sound: Sound, position: readonly number[]): number {
-  const distance = Math.hypot(position[0], position[1] - 1.6, position[2]);
-  return REF_DISTANCE[sound] / Math.max(REF_DISTANCE[sound], distance);
+function attenuationAtOrigin(emitter: Emitter): number {
+  const [x, y, z] = emitter.position;
+  const { refDistance } = SOUND_TUNING[emitter.sound];
+  return refDistance / Math.max(refDistance, Math.hypot(x, y - EAR_HEIGHT, z));
 }
-
-/** 音量を変えるときの時定数（秒）。小刻みに書き換えても、音がぷつぷつ切れないようにする */
-const GAIN_SMOOTHING = 0.15;
-/** 空間とステレオを切り替えるときにかける秒数 */
-const MODE_FADE = 0.3;
 
 export class SoundscapeEngine {
   readonly ctx = new AudioContext();
@@ -71,33 +47,38 @@ export class SoundscapeEngine {
     splitter.connect(this.meters[1], 1);
 
     for (const sound of SOUNDS) this.gains.set(sound, []);
-    EMITTERS.forEach((emitter, i) => {
-      const source = createProceduralSource(ctx, emitter.sound, 1000 + i * 37);
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-      source.output.connect(gain);
+    EMITTERS.forEach((emitter, i) => this.connectEmitter(emitter, i));
+  }
 
-      const panner = new PannerNode(ctx, {
-        panningModel: 'HRTF',
-        distanceModel: 'inverse',
-        refDistance: REF_DISTANCE[emitter.sound],
-        rolloffFactor: 1,
-        maxDistance: 60,
-        positionX: emitter.position[0],
-        positionY: emitter.position[1],
-        positionZ: emitter.position[2],
-      });
-      gain.connect(panner).connect(this.spatialBus);
+  /**
+   * 1つの点を、音源 → 音量 → PannerNode（HRTF）→ 空間の経路とつなぐ。
+   * ステレオの経路は、頭の向きに関係なく、点ごとに左右へ少しずつ散らすだけにする。
+   * 距離による音量の下がり方だけは空間の経路とそろえ、聞き比べで差が出るのを向きだけにする
+   */
+  private connectEmitter(emitter: Emitter, index: number): void {
+    const ctx = this.ctx;
+    const source = createProceduralSource(ctx, emitter.sound, 1000 + index * 37);
+    const gain = new GainNode(ctx, { gain: 0 });
+    source.output.connect(gain);
 
-      // ステレオの経路は、頭の向きに関係なく、点ごとに左右へ少しずつ散らすだけにする。
-      // 距離による音量の下がり方だけは空間の経路とそろえ、聞き比べで差が出るのを向きだけにする
-      const distance = new GainNode(ctx, { gain: attenuationAtOrigin(emitter.sound, emitter.position) });
-      const stereo = new StereoPannerNode(ctx, { pan: ((i * 0.618) % 1) * 1.2 - 0.6 });
-      gain.connect(distance).connect(stereo).connect(this.stereoBus);
-
-      this.gains.get(emitter.sound)?.push(gain);
-      this.sources.push(source);
+    const panner = new PannerNode(ctx, {
+      panningModel: 'HRTF',
+      distanceModel: 'inverse',
+      refDistance: SOUND_TUNING[emitter.sound].refDistance,
+      rolloffFactor: 1,
+      maxDistance: MAX_DISTANCE,
+      positionX: emitter.position[0],
+      positionY: emitter.position[1],
+      positionZ: emitter.position[2],
     });
+    gain.connect(panner).connect(this.spatialBus);
+
+    const distance = new GainNode(ctx, { gain: attenuationAtOrigin(emitter) });
+    const stereo = new StereoPannerNode(ctx, { pan: ((index * 0.618) % 1) * 1.2 - 0.6 });
+    gain.connect(distance).connect(stereo).connect(this.stereoBus);
+
+    this.gains.get(emitter.sound)?.push(gain);
+    this.sources.push(source);
   }
 
   get mode(): AudioMode {
@@ -117,7 +98,7 @@ export class SoundscapeEngine {
   setVolumes(params: SoundscapeParams): void {
     const now = this.ctx.currentTime;
     for (const sound of SOUNDS) {
-      const target = (MIX[sound] * params[sound]) / Math.sqrt(emitterCount(sound));
+      const target = (SOUND_TUNING[sound].mix * params[sound]) / Math.sqrt(emitterCount(sound));
       for (const gain of this.gains.get(sound) ?? []) gain.gain.setTargetAtTime(target, now, GAIN_SMOOTHING);
     }
   }

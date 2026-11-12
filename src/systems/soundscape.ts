@@ -1,6 +1,7 @@
 import { createSystem } from '@iwsdk/core';
 import { soundscape } from '../runtime/audio.js';
 import { environment } from '../runtime/environment.js';
+import { readHeadPose } from './head.js';
 
 /** 音量を計算し直す間隔（秒）。音量は4秒かけて変わるので、毎フレームは要らない */
 const VOLUME_REFRESH_SECONDS = 0.1;
@@ -38,19 +39,7 @@ export class SoundscapeSystem extends createSystem({}) {
       this.session = session;
     }
 
-    // 頭の行列の列は、X（右）、Y（上）、Z（後ろ）の向き。前は -Z
-    const head = this.player.head;
-    head.updateWorldMatrix(true, false);
-    const e = head.matrixWorld.elements;
-    this.position[0] = e[12];
-    this.position[1] = e[13];
-    this.position[2] = e[14];
-    this.forward[0] = -e[8];
-    this.forward[1] = -e[9];
-    this.forward[2] = -e[10];
-    this.up[0] = e[4];
-    this.up[1] = e[5];
-    this.up[2] = e[6];
+    readHeadPose(this.player.head, this.position, this.forward, this.up);
     this.engine.setListener(this.position, this.forward, this.up);
 
     this.sinceVolume += delta;

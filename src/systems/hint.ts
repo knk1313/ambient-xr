@@ -9,7 +9,7 @@ import {
   Vector3,
 } from '@iwsdk/core';
 import { uiState } from '../runtime/ui-state.js';
-import { placeInFront } from './placement.js';
+import { placeInFront } from './head.js';
 import { SelectorSystem } from './selector.js';
 
 const TEXT = 'トリガー（つまむ）で、場所と天気を選べます';
