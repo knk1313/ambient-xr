@@ -32,6 +32,8 @@ npm run dev
 
 ## 確かめる
 
+PRを出す前に、次の2つが通ることを確かめる。CI（GitHub Actions）でも、PRとmainへのpushのたびに同じ検査をする。
+
 ```bash
 npm run typecheck
 npm run build

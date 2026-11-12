@@ -231,6 +231,8 @@ skill directory and state when they apply.
 | 型の検査 | `npm run typecheck` |
 | ビルド | `npm run build` |
 
+コードを変えたら、作業を終える前に`npm run typecheck`と`npm run build`が通ることを確かめる。CIも同じ2つを検査する。
+
 ## git操作
 
 **gitを操作しない**。次の操作は、すべて人間が行う。人間が明示的に依頼したときだけ実行する。
