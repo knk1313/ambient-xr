@@ -229,9 +229,10 @@ skill directory and state when they apply.
 | 開発サーバーの状態 | `npm run dev:status` |
 | 開発サーバーを止める | `npm run dev:down` |
 | 型の検査 | `npm run typecheck` |
+| 単体テスト（Vitest） | `npm test` |
 | ビルド | `npm run build` |
 
-コードを変えたら、作業を終える前に`npm run typecheck`と`npm run build`が通ることを確かめる。CIも同じ2つを検査する。
+コードを変えたら、作業を終える前に`npm run typecheck`、`npm test`、`npm run build`が通ることを確かめる。CIも同じ3つを検査する。
 
 ## git操作
 

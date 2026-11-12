@@ -32,10 +32,11 @@ npm run dev
 
 ## 確かめる
 
-PRを出す前に、次の2つが通ることを確かめる。CI（GitHub Actions）でも、PRとmainへのpushのたびに同じ検査をする。
+PRを出す前に、次の3つが通ることを確かめる。CI（GitHub Actions）でも、PRとmainへのpushのたびに同じ検査をする。
 
 ```bash
 npm run typecheck
+npm test
 npm run build
 ```
 
@@ -53,6 +54,7 @@ src/index.ts          World.create() と、システムの登録
 src/assets.ts         アセットの一覧
 src/components.ts     コンポーネントの一覧
 src/fps-meter.ts      開発中のフレームレートの表示
+src/environment/      環境の入力（利用者が選ぶ場所と天気、時刻と雨の強さの進み方）と、風景・自然音のパラメーターへの変換
 public/scenes/        シーンの構成（JSON）
 public/ui/            VR空間のUIのパネル（UIKitML）
 ```

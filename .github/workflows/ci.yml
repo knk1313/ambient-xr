@@ -27,4 +27,5 @@ jobs:
       # onnxruntime-node（@iwsdk/reference の依存）が大きなバイナリを取りに行くのを避けるため
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build
