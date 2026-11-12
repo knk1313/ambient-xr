@@ -18,10 +18,15 @@ const DELAY_SECONDS = 3;
 const SHOW_SECONDS = 10;
 /** 現れるときと消えるときにかける秒数 */
 const FADE_SECONDS = 0.5;
-/** 頭からの距離（m）と、目の高さから下げる量（m）。幅（m） */
+/** 頭からの距離（m）と、目の高さから下げる量（m） */
 const DISTANCE = 1.2;
 const DROP = 0.03;
-const WIDTH = 0.85;
+/** Canvas の1ピクセルを何m で描くか。文字の高さ 48px が約4cm（1.2m 先で約2度）になる */
+const METERS_PER_PIXEL = 0.00083;
+/** 文字の大きさ、板の高さ、文の左右の余白（px） */
+const FONT = '600 48px system-ui, "Noto Sans JP", "Hiragino Sans", sans-serif';
+const HEIGHT = 128;
+const PADDING_X = 64;
 
 /**
  * 最初に一度だけ出す操作の案内（Issue #12）。
@@ -39,26 +44,32 @@ export class HintSystem extends createSystem({}) {
 
   init(): void {
     const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 128;
     const context = canvas.getContext('2d');
     if (context == null) {
       this.state = 'done';
       return;
     }
+    // 文の幅を測ってから、左右に余白を足した大きさにする
+    context.font = FONT;
+    canvas.width = Math.ceil(context.measureText(TEXT).width + PADDING_X * 2);
+    canvas.height = HEIGHT;
     context.fillStyle = 'rgba(255, 255, 255, 0.92)';
     context.beginPath();
-    context.roundRect(0, 0, canvas.width, canvas.height, 64);
+    context.roundRect(0, 0, canvas.width, canvas.height, canvas.height / 2);
     context.fill();
     context.fillStyle = '#272727';
-    context.font = '600 48px system-ui, "Noto Sans JP", "Hiragino Sans", sans-serif';
+    // canvas の大きさを変えると描画の設定が戻るため、字体を設定し直す
+    context.font = FONT;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillText(TEXT, canvas.width / 2, canvas.height / 2 + 2);
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
     this.material = new MeshBasicMaterial({ map: texture, transparent: true, opacity: 0, depthWrite: false });
-    this.mesh = new Mesh(new PlaneGeometry(WIDTH, (WIDTH * canvas.height) / canvas.width), this.material);
+    this.mesh = new Mesh(
+      new PlaneGeometry(canvas.width * METERS_PER_PIXEL, canvas.height * METERS_PER_PIXEL),
+      this.material,
+    );
     this.mesh.name = 'Hint';
     this.mesh.visible = false;
     this.mesh.renderOrder = 9_000;
