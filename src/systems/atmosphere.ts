@@ -7,24 +7,18 @@ import {
   VisibilityState,
 } from '@iwsdk/core';
 import type { Rgb } from '../environment/config.js';
+import { GROUND_SHADE, iblChanged, type IblValues, iblValues } from '../environment/ibl.js';
 import type { CelestialPosition } from '../environment/scene-params.js';
 import { environment, latestScene } from '../runtime/environment.js';
 
 /** 風景のパラメーターを計算し直す間隔（秒）。空の色はゆっくり変わるため、毎フレームは要らない */
 const SCENE_REFRESH_SECONDS = 0.1;
-/**
- * 環境光（IBL）を作り直す間隔（秒）。IBL の更新は PMREM の計算で重いため、間隔を空ける。
- * 天気の切り替えの最中は短くし、移り変わりに付いていけるようにする
- */
-const IBL_REFRESH_SECONDS = { steady: 4, transitioning: 0.5 } as const;
+/** 環境光（IBL）を作り直す最短の間隔（秒）。作り直しは PMREM の計算で重いため、値が目に見えて変わったときだけ、この間隔を空けて作り直す */
+const IBL_MIN_INTERVAL = 0.5;
 /** 太陽と月の光源を置く距離（m）。向きだけが効く */
 const LIGHT_DISTANCE = 50;
-/** 地面の側の色の、地平線の色に対する明るさ */
-const GROUND_SHADE = 0.35;
 /** 場所の切り替えの真ん中で足す霧の濃さ。景色がほぼ見えなくなる濃さにする */
 const VEIL_FOG_DENSITY = 0.6;
-/** 空のドームと環境光の明るさの倍率 */
-const IBL_SCALE = 1.6;
 
 /**
  * 時刻と天気で、空・太陽と月の光・環境光・霧を変える（Issue #8）。
@@ -38,7 +32,9 @@ export class AtmosphereSystem extends createSystem({}) {
   private fog!: FogExp2;
   private sinceScene = 0;
   private sinceIbl = Number.POSITIVE_INFINITY;
-  private readonly iblSky: [number, number, number] = [0, 0, 0];
+  /** 最後に作った環境光の値と、そのときのレベルの root。シーンが入れ替わったら、すぐ作り直す */
+  private lastIbl: IblValues | null = null;
+  private lastRoot: unknown = null;
   private readonly veiledZenith: [number, number, number] = [0, 0, 0];
 
   init(): void {
@@ -67,12 +63,18 @@ export class AtmosphereSystem extends createSystem({}) {
     }
     this.sinceScene += delta;
     this.sinceIbl += delta;
+    // シーンが入れ替わったら、新しいシーンの初期値（昼の空と明るさ）が見えないよう、待たずにすぐ書き直す
+    const root = this.world.activeLevel.peek();
+    if (root !== this.lastRoot) {
+      this.lastRoot = root;
+      this.lastIbl = null;
+      this.sinceScene = 0;
+      this.apply(true);
+      return;
+    }
     if (this.sinceScene < SCENE_REFRESH_SECONDS) return;
     this.sinceScene = 0;
-    const iblInterval = environment.transitioning
-      ? IBL_REFRESH_SECONDS.transitioning
-      : IBL_REFRESH_SECONDS.steady;
-    this.apply(this.sinceIbl >= iblInterval);
+    this.apply(this.sinceIbl >= IBL_MIN_INTERVAL);
   }
 
   private apply(refreshIbl: boolean): void {
@@ -97,21 +99,16 @@ export class AtmosphereSystem extends createSystem({}) {
       root.setValue(DomeGradient, 'intensity', 1);
       root.setValue(DomeGradient, '_needsUpdate', true);
     }
-    if (refreshIbl && root.hasComponent(IBLGradient)) {
-      this.sinceIbl = 0;
-      // 地面を照らすのは空全体の光なので、環境光の空の色は天頂と地平線の中間にする。
-      // 天頂だけにすると、夕方に地平線が明るくても地面が真っ暗になる
-      const z = p.sky.zenith;
-      const h = p.sky.horizon;
-      this.iblSky[0] = (z[0] + h[0]) / 2;
-      this.iblSky[1] = (z[1] + h[1]) / 2;
-      this.iblSky[2] = (z[2] + h[2]) / 2;
-      this.writeGradient(root.getVectorView(IBLGradient, 'sky'), this.iblSky, 1);
-      this.writeGradient(root.getVectorView(IBLGradient, 'equator'), p.sky.horizon, 1);
-      this.writeGradient(root.getVectorView(IBLGradient, 'ground'), p.sky.horizon, GROUND_SHADE);
-      root.setValue(IBLGradient, 'intensity', p.ambientIntensity * IBL_SCALE);
-      root.setValue(IBLGradient, '_needsUpdate', true);
-    }
+    if (!refreshIbl || !root.hasComponent(IBLGradient)) return;
+    const ibl = iblValues(p);
+    if (!iblChanged(this.lastIbl, ibl)) return;
+    this.lastIbl = ibl;
+    this.sinceIbl = 0;
+    this.writeGradient(root.getVectorView(IBLGradient, 'sky'), ibl.sky, 1);
+    this.writeGradient(root.getVectorView(IBLGradient, 'equator'), ibl.equator, 1);
+    this.writeGradient(root.getVectorView(IBLGradient, 'ground'), ibl.ground, 1);
+    root.setValue(IBLGradient, 'intensity', ibl.intensity);
+    root.setValue(IBLGradient, '_needsUpdate', true);
   }
 
   /** 方位（北 = -Z、東 = +X）と高度から光源を置く。地平線の下にあるときは消す */
