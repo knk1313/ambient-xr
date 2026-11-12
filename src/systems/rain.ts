@@ -82,7 +82,11 @@ export class RainSystem extends createSystem({}) {
       p[v + 4] = d[o + 1] + STREAK_LENGTH;
       p[v + 5] = d[o + 2];
     }
-    (this.geometry.attributes.position as BufferAttribute).needsUpdate = true;
+    // 降っている粒の分だけを GPU に送る（1粒は線の2点 × xyz で6つの値）
+    const position = this.geometry.attributes.position as BufferAttribute;
+    position.clearUpdateRanges();
+    position.addUpdateRange(0, active * 6);
+    position.needsUpdate = true;
   }
 
   /** i 番目の雨粒を、頭の周りの円の中の、高さ y に置き直す */
