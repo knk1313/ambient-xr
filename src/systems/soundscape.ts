@@ -37,6 +37,9 @@ export class SoundscapeSystem extends createSystem({}) {
       this.session?.removeEventListener('selectstart', this.resume);
       session?.addEventListener('selectstart', this.resume);
       this.session = session;
+      // XR に入ったときにも音を始める。インストールしたアプリ（TWA）はクリックなしで XR に入るため、
+      // ここで始めないと、最初にトリガーを押すまで無音になる。アプリ一覧のアイコンを押したことが利用者の操作になる
+      if (session != null) this.engine.resume();
     }
 
     readHeadPose(this.player.head, this.position, this.forward, this.up);
