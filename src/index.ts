@@ -1,8 +1,10 @@
 import { World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
 import { AtmosphereSystem } from './systems/atmosphere.js';
+import { HintSystem } from './systems/hint.js';
 import { PlaceSystem } from './systems/place.js';
 import { RainSystem } from './systems/rain.js';
+import { SelectorSystem } from './systems/selector.js';
 import { WaterSystem } from './systems/water.js';
 
 World.create(
@@ -13,6 +15,8 @@ World.create(
   world.registerSystem(RainSystem);
   world.registerSystem(PlaceSystem);
   world.registerSystem(WaterSystem);
+  world.registerSystem(SelectorSystem);
+  world.registerSystem(HintSystem);
   // 開発中だけ使うものは、本番のビルドに含めないよう、ここで読み込む
   if (import.meta.env.DEV) {
     const { FpsMeterSystem } = await import('./systems/fps-meter.js');

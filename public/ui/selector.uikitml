@@ -1,0 +1,51 @@
+<!--
+  場所と天気を選ぶパネル（Issue #12）。トリガーかピンチで目の前に出し、選んだら消す。
+  文字を使わず、Lucide のアイコンだけで示す（Trees：森、Waves：海辺、Sun：晴れ、CloudRain：雨）。
+  選んでいる方のボタンは variant を primary にし、選んでいない方は tertiary にする（selector.ts が切り替える）
+-->
+<style>
+  .panel-root {
+    flex-direction: column;
+    padding-top: 20px;
+    padding-bottom: 20px;
+    padding-left: 20px;
+    padding-right: 20px;
+    gap: 16px;
+  }
+
+  .row {
+    flex-direction: row;
+    gap: 16px;
+  }
+
+  .choice {
+    width: 160px;
+    height: 120px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .icon {
+    width: 64px;
+    height: 64px;
+  }
+</style>
+<Panel class="panel-root">
+  <div class="row">
+    <Button id="place-forest" class="choice" variant="primary">
+      <ButtonIcon><Trees class="icon"></Trees></ButtonIcon>
+    </Button>
+    <Button id="place-coast" class="choice" variant="tertiary">
+      <ButtonIcon><Waves class="icon"></Waves></ButtonIcon>
+    </Button>
+  </div>
+  <Divider></Divider>
+  <div class="row">
+    <Button id="weather-clear" class="choice" variant="primary">
+      <ButtonIcon><Sun class="icon"></Sun></ButtonIcon>
+    </Button>
+    <Button id="weather-rain" class="choice" variant="tertiary">
+      <ButtonIcon><CloudRain class="icon"></CloudRain></ButtonIcon>
+    </Button>
+  </div>
+</Panel>
