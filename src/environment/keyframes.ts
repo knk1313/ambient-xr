@@ -1,19 +1,13 @@
-import type { HourKeyframes, Rgb } from './config.js';
-
-export const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-export const lerpRgb = (a: Rgb, b: Rgb, t: number): Rgb => [
-  lerp(a[0], b[0], t),
-  lerp(a[1], b[1], t),
-  lerp(a[2], b[2], t),
-];
+import { lerp, lerpRgb, type Rgb } from '../lib/math.js';
+import type { HourKeyframes } from './config.js';
+import { wrapHour } from './state.js';
 
 /**
  * 時刻のキーフレームから、hour のときの前後の値と補間の割合を返す。
  * 最後のキーフレームから24時（= 最初のキーフレーム + 24）まではつないで補間する。
  */
 function locate<T>(frames: HourKeyframes<T>, hour: number): [T, T, number] {
-  const h = ((hour % 24) + 24) % 24;
+  const h = wrapHour(hour);
   for (let i = 0; i < frames.length; i += 1) {
     const [h0, v0] = frames[i];
     const [h1, v1] = i + 1 < frames.length ? frames[i + 1] : [frames[0][0] + 24, frames[0][1]];

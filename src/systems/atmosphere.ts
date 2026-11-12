@@ -6,9 +6,9 @@ import {
   IBLGradient,
   VisibilityState,
 } from '@iwsdk/core';
-import type { Rgb } from './environment/config.js';
-import type { CelestialPosition } from './environment/scene-params.js';
-import { environment, latestScene } from './environment-runtime.js';
+import type { Rgb } from '../environment/config.js';
+import type { CelestialPosition } from '../environment/scene-params.js';
+import { environment, latestScene } from '../runtime/environment.js';
 
 /** 風景のパラメーターを計算し直す間隔（秒）。空の色はゆっくり変わるため、毎フレームは要らない */
 const SCENE_REFRESH_SECONDS = 0.1;

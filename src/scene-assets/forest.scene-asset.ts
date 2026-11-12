@@ -1,5 +1,6 @@
 import { ConeGeometry, CylinderGeometry, IcosahedronGeometry, Mesh } from '@iwsdk/core';
-import { at, jitter, makeRandom, mergeColored, namedMesh } from './lib/mesh-kit.js';
+import { makeRandom } from '../lib/random.js';
+import { at, jitter, mergeColored, namedMesh } from './lib/mesh-kit.js';
 
 const BARK = 0x5b4332;
 

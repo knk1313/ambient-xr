@@ -6,7 +6,8 @@
  */
 
 import { CREATURE_WEATHER, SOUND } from './config.js';
-import { clamp01, sampleNumber } from './keyframes.js';
+import { clamp01 } from '../lib/math.js';
+import { sampleNumber } from './keyframes.js';
 import { windFor } from './scene-params.js';
 import { type EnvironmentState, normalizeState } from './state.js';
 

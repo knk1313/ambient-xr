@@ -16,8 +16,15 @@ import {
   WIND_BY_PLACE,
   WIND_BY_WEATHER,
 } from './config.js';
-import { clamp01, lerpRgb, sampleSky } from './keyframes.js';
-import { type EnvironmentState, normalizeState, periodForHour, type TimePeriod } from './state.js';
+import { clamp01, lerpRgb } from '../lib/math.js';
+import { sampleSky } from './keyframes.js';
+import {
+  type EnvironmentState,
+  normalizeState,
+  periodForHour,
+  type TimePeriod,
+  wrapHour,
+} from './state.js';
 
 /** 太陽が地平線の下のこの角度（度）に沈むまでは、空に明るさを残す（市民薄明） */
 const TWILIGHT_DEG = 6;
@@ -49,7 +56,7 @@ export interface SceneParams {
  */
 export function sunPosition(hour: number): CelestialPosition {
   // 日の出からの経過を、24時間で一周する 0〜1 の値にする
-  const t = ((((hour - SUN.sunrise) % 24) + 24) % 24) / 24;
+  const t = wrapHour(hour - SUN.sunrise) / 24;
   return {
     azimuthDeg: (90 + t * 360) % 360,
     elevationDeg: SUN.maxElevation * Math.sin(2 * Math.PI * t),
