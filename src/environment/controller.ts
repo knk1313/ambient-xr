@@ -17,6 +17,7 @@ export class EnvironmentController {
   private current: UserSelection;
   private elapsed = 0;
   private sinceChange = Number.POSITIVE_INFINITY;
+  private sincePlaceChange = Number.POSITIVE_INFINITY;
   private fromScene: SceneParams | null = null;
   private fromSound: SoundscapeParams | null = null;
 
@@ -44,6 +45,7 @@ export class EnvironmentController {
   advance(deltaSeconds: number): void {
     this.elapsed += deltaSeconds;
     this.sinceChange += deltaSeconds;
+    this.sincePlaceChange += deltaSeconds;
   }
 
   /** 経過時間を直接決める（開発中の確認用） */
@@ -60,8 +62,24 @@ export class EnvironmentController {
     // 移り変わりの途中で切り替えても飛ばないよう、今見えている値を出発点にする
     this.fromScene = this.sceneParams();
     this.fromSound = this.soundscapeParams();
+    if (merged.place !== this.current.place) this.sincePlaceChange = 0;
     this.current = merged;
     this.sinceChange = 0;
+  }
+
+  /**
+   * 場所の切り替えの進み具合（0〜1）。切り替えの途中でなければ null。
+   * 場所は別のシーンなので補間できない。前半で霧を濃くし、半分で次のシーンに入れ替え、後半で霧を晴らす
+   */
+  placeProgress(): number | null {
+    if (this.sincePlaceChange >= TRANSITION_SECONDS) return null;
+    return this.sincePlaceChange / TRANSITION_SECONDS;
+  }
+
+  /** 場所の切り替えで景色を隠す霧の濃さ（0〜1）。切り替えの真ん中で 1 になる */
+  placeVeil(): number {
+    const p = this.placeProgress();
+    return p == null ? 0 : Math.sin(Math.PI * p);
   }
 
   /** 今の選択と経過時間から組み立てた環境（移り変わりは含まない） */
