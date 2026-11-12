@@ -1,6 +1,6 @@
 import { createSystem } from '@iwsdk/core';
-import type { Place } from './environment/state.js';
-import { environment } from './environment-runtime.js';
+import type { Place } from '../environment/state.js';
+import { environment } from '../runtime/environment.js';
 
 /** 場所ごとのシーンの URL */
 const SCENES: Record<Place, string> = {

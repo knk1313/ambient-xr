@@ -6,7 +6,7 @@ import {
   LineSegments,
   Vector3,
 } from '@iwsdk/core';
-import { latestScene } from './environment-runtime.js';
+import { latestScene } from '../runtime/environment.js';
 
 /** 雨の量が 1 のときの雨粒の数。Quest で 72fps を保てる数にする */
 const MAX_DROPS = 2400;

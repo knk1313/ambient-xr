@@ -6,21 +6,12 @@
  */
 
 import { CLOCK, RAIN_INTENSITY } from './config.js';
-import type { EnvironmentState, UserSelection } from './state.js';
+import { randomAt } from '../lib/random.js';
+import { type EnvironmentState, type UserSelection, wrapHour } from './state.js';
 
 /** 経過時間から時刻を求める。12時から始まり、現実の1分で1時間進み、24時で0時に戻る */
 export function hourAt(elapsedSeconds: number): number {
-  const hour = CLOCK.startHour + elapsedSeconds / CLOCK.secondsPerHour;
-  return ((hour % 24) + 24) % 24;
-}
-
-/** 整数を 0 以上 1 未満の乱数に写す（mulberry32 の1ステップ） */
-function hashToUnit(seed: number, index: number): number {
-  let t = (seed ^ Math.imul(index, 0x9e3779b1)) >>> 0;
-  t = (t + 0x6d2b79f5) >>> 0;
-  t = Math.imul(t ^ (t >>> 15), t | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  return wrapHour(CLOCK.startHour + elapsedSeconds / CLOCK.secondsPerHour);
 }
 
 /**
@@ -32,7 +23,7 @@ function smoothNoise(seconds: number, periodSeconds: number, seed: number): numb
   const i = Math.floor(x);
   const f = x - i;
   const s = f * f * (3 - 2 * f);
-  return hashToUnit(seed, i) * (1 - s) + hashToUnit(seed, i + 1) * s;
+  return randomAt(seed, i) * (1 - s) + randomAt(seed, i + 1) * s;
 }
 
 /**

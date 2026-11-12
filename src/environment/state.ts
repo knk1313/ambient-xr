@@ -31,18 +31,21 @@ export interface EnvironmentState extends UserSelection {
   intensity: number;
 }
 
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+import { clamp01 } from '../lib/math.js';
+
+/** 時刻を 0 以上 24 未満に回す */
+export const wrapHour = (hour: number): number => ((hour % 24) + 24) % 24;
 
 /** 時刻を 0 以上 24 未満に回し、強さを 0〜1 に収める。晴れの強さは 0 にする */
 export function normalizeState(state: EnvironmentState): EnvironmentState {
-  const hour = ((state.hour % 24) + 24) % 24;
+  const hour = wrapHour(state.hour);
   const intensity = state.weather === 'clear' ? 0 : clamp01(state.intensity);
   return { ...state, hour, intensity };
 }
 
 /** 時刻から時間帯を求める。朝は 5〜10時、昼は 10〜16時、夕は 16〜19時、それ以外は夜 */
 export function periodForHour(hour: number): TimePeriod {
-  const h = ((hour % 24) + 24) % 24;
+  const h = wrapHour(hour);
   if (h >= 5 && h < 10) return 'morning';
   if (h >= 10 && h < 16) return 'day';
   if (h >= 16 && h < 19) return 'evening';

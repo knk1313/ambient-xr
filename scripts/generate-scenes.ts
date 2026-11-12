@@ -14,20 +14,10 @@ import {
   STREAM,
   streamZ,
 } from '../src/scene-assets/lib/layout.ts';
+import { makeRandom } from '../src/lib/random.ts';
 
 type Vec3 = [number, number, number];
 interface Placed { position: Vec3; rotationDeg: Vec3; scale: number }
-
-function makeRandom(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 

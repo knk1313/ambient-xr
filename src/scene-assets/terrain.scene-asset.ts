@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, PlaneGeometry } from '@iwsdk/core';
 import { beachHeight, forestHeight, SEA_LEVEL, SHORE_X, STREAM, streamZ } from './lib/layout.js';
-import { makeRandom, namedMesh } from './lib/mesh-kit.js';
+import { makeRandom } from '../lib/random.js';
+import { namedMesh } from './lib/mesh-kit.js';
 import { createWaterMaterial } from './lib/water.js';
 
 /**
