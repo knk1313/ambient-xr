@@ -6,9 +6,9 @@ import {
   IBLGradient,
   VisibilityState,
 } from '@iwsdk/core';
-import type { Rgb } from './environment/config.js';
-import type { CelestialPosition } from './environment/scene-params.js';
-import { environment, latestScene } from './environment-runtime.js';
+import type { Rgb } from '../environment/config.js';
+import type { CelestialPosition } from '../environment/scene-params.js';
+import { environment, latestScene } from '../runtime/environment.js';
 
 /** 風景のパラメーターを計算し直す間隔（秒）。空の色はゆっくり変わるため、毎フレームは要らない */
 const SCENE_REFRESH_SECONDS = 0.1;
@@ -21,6 +21,8 @@ const IBL_REFRESH_SECONDS = { steady: 4, transitioning: 0.5 } as const;
 const LIGHT_DISTANCE = 50;
 /** 地面の側の色の、地平線の色に対する明るさ */
 const GROUND_SHADE = 0.35;
+/** 場所の切り替えの真ん中で足す霧の濃さ。景色がほぼ見えなくなる濃さにする */
+const VEIL_FOG_DENSITY = 0.6;
 /** 空のドームと環境光の明るさの倍率 */
 const IBL_SCALE = 1.6;
 
@@ -37,6 +39,7 @@ export class AtmosphereSystem extends createSystem({}) {
   private sinceScene = 0;
   private sinceIbl = Number.POSITIVE_INFINITY;
   private readonly iblSky: [number, number, number] = [0, 0, 0];
+  private readonly veiledZenith: [number, number, number] = [0, 0, 0];
 
   init(): void {
     this.sun = new DirectionalLight(0xffffff, 0);
@@ -79,13 +82,16 @@ export class AtmosphereSystem extends createSystem({}) {
     this.placeLight(this.sun, p.sun, p.sun.intensity * 2.2, p.sun.color);
     this.placeLight(this.moon, p.moon, p.moon.intensity * 2.2, p.moon.color);
 
+    // 場所の切り替えの間は、霧を濃くし、空も地平線の色に寄せて景色を隠す
+    const veil = environment.placeVeil();
     this.fog.color.setRGB(...p.sky.horizon);
-    this.fog.density = p.fogDensity;
+    this.fog.density = p.fogDensity + VEIL_FOG_DENSITY * veil * veil;
+    const zenith = this.veiled(p.sky.zenith, p.sky.horizon, veil);
 
     const root = this.world.activeLevel.peek();
     if (root == null) return;
     if (root.hasComponent(DomeGradient)) {
-      this.writeGradient(root.getVectorView(DomeGradient, 'sky'), p.sky.zenith, 1);
+      this.writeGradient(root.getVectorView(DomeGradient, 'sky'), zenith, 1);
       this.writeGradient(root.getVectorView(DomeGradient, 'equator'), p.sky.horizon, 1);
       this.writeGradient(root.getVectorView(DomeGradient, 'ground'), p.sky.horizon, GROUND_SHADE);
       root.setValue(DomeGradient, 'intensity', 1);
@@ -124,6 +130,15 @@ export class AtmosphereSystem extends createSystem({}) {
     );
     light.intensity = position.elevationDeg > 0 ? intensity : 0;
     light.color.setRGB(...color);
+  }
+
+  /** 天頂の色を、霧の濃さに合わせて地平線の色に寄せる */
+  private veiled(zenith: Rgb, horizon: Rgb, veil: number): Rgb {
+    const v = this.veiledZenith;
+    v[0] = zenith[0] + (horizon[0] - zenith[0]) * veil;
+    v[1] = zenith[1] + (horizon[1] - zenith[1]) * veil;
+    v[2] = zenith[2] + (horizon[2] - zenith[2]) * veil;
+    return v;
   }
 
   private writeGradient(view: { [index: number]: number }, rgb: Rgb, scale: number): void {

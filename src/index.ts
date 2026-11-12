@@ -1,17 +1,22 @@
 import { World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
-import { AtmosphereSystem } from './atmosphere.js';
-import { installDevHooks } from './dev-hooks.js';
-import { FpsMeterSystem } from './fps-meter.js';
-import { RainSystem } from './rain.js';
+import { AtmosphereSystem } from './systems/atmosphere.js';
+import { PlaceSystem } from './systems/place.js';
+import { RainSystem } from './systems/rain.js';
+import { WaterSystem } from './systems/water.js';
 
 World.create(
   document.getElementById('scene-container') as HTMLDivElement,
   projectOptions,
-).then((world) => {
+).then(async (world) => {
   world.registerSystem(AtmosphereSystem);
   world.registerSystem(RainSystem);
+  world.registerSystem(PlaceSystem);
+  world.registerSystem(WaterSystem);
+  // 開発中だけ使うものは、本番のビルドに含めないよう、ここで読み込む
   if (import.meta.env.DEV) {
+    const { FpsMeterSystem } = await import('./systems/fps-meter.js');
+    const { installDevHooks } = await import('./runtime/dev-hooks.js');
     world.registerSystem(FpsMeterSystem);
     installDevHooks();
   }

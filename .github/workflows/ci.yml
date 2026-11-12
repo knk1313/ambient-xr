@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['**/*.md']
   pull_request:
+    # 文書だけの変更では、型の検査・テスト・ビルドの結果は変わらないため走らせない
+    paths-ignore: ['**/*.md']
 
 # ワークフローの権限は、コードを読むことだけにする（リポジトリの既定が変わっても広がらないように）
 permissions:
@@ -14,6 +17,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# 型の検査とテスト（check）と、ビルド（build）は並べて走らせる。時間のほとんどはビルドなので、
+# 待ち時間はビルドの分だけになる
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -22,10 +27,39 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: npm
+      # node_modules をそのまま保存し、ロックファイルと Node の版が同じなら npm ci を飛ばす。
+      # npm のキャッシュから毎回入れ直すより速い（AI 開発支援の依存だけで約350MBある）
+      - id: modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}
       # 依存のインストールスクリプトは走らせない。手元の npm 11 も既定で止めており、
       # onnxruntime-node（@iwsdk/reference の依存）が大きなバイナリを取りに行くのを避けるため
-      - run: npm ci --ignore-scripts
+      - if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      # node_modules をそのまま保存し、ロックファイルと Node の版が同じなら npm ci を飛ばす。
+      # npm のキャッシュから毎回入れ直すより速い（AI 開発支援の依存だけで約350MBある）
+      - id: modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}
+      # 依存のインストールスクリプトは走らせない。手元の npm 11 も既定で止めており、
+      # onnxruntime-node（@iwsdk/reference の依存）が大きなバイナリを取りに行くのを避けるため
+      - if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      # 本番の設定でビルドする。ソースマップを作らない分だけ速い
       - run: npm run build
+        env:
+          NODE_ENV: production

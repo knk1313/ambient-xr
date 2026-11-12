@@ -2,14 +2,13 @@
  * 2つのパラメーターの間を補間する（Issue #8、#11）。天気や場所を切り替えたときの移り変わりに使う。
  */
 
-import type { Rgb } from './config.js';
-import { lerp, lerpRgb } from './keyframes.js';
+import { clamp01, lerp, lerpRgb, type Rgb } from '../lib/math.js';
 import type { SceneParams } from './scene-params.js';
 import { SOUNDS, type SoundscapeParams } from './soundscape-params.js';
 
 /** 0〜1 を、始めと終わりがゆっくりになる曲線に写す */
 export function easeInOut(t: number): number {
-  const x = Math.min(1, Math.max(0, t));
+  const x = clamp01(t);
   return x * x * (3 - 2 * x);
 }
 

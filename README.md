@@ -6,7 +6,7 @@ VR空間の中で選んだ場所・時刻・天気に合わせて、風景と音
 
 ## 開発環境
 
-Node.jsは`.nvmrc`の版（22.12.0）以上を使う。24でも動く。
+Node.jsは`.nvmrc`の版（24）を使う。`package.json`の`engines`のとおり、22.12以上でも動く。
 
 | 名前 | 版 |
 | --- | --- |
@@ -49,22 +49,42 @@ npm run build
 主なファイルとディレクトリは次のとおり。
 
 ```text
-iwsdk.config.json     シーン、アセット、コンポーネント、XRの機能の設定（Viteの設定より優先される）
-src/index.ts          World.create() と、システムの登録
-src/assets.ts         アセットの一覧
-src/components.ts     コンポーネントの一覧
-src/fps-meter.ts      開発中のフレームレートの表示
-src/environment/      環境の入力（利用者が選ぶ場所と天気、時刻と雨の強さの進み方）、風景・自然音のパラメーターへの変換、切り替えの移り変わり
-src/environment-runtime.ts  体験の中で共有する環境のコントローラー
-src/atmosphere.ts     時刻と天気で、空・太陽と月の光・環境光・霧を変えるシステム
-src/rain.ts           雨粒を降らせるシステム
-src/dev-hooks.ts      開発中に、コンソールから環境を変えるための関数（window.ambient）
-src/scene-assets/     手続きで作る3Dの部品（今は仮の地面だけ）
-public/scenes/        シーンの構成（JSON）
-public/ui/            VR空間のUIのパネル（UIKitML）
+.
+├── iwsdk.config.json             # シーン、アセット、コンポーネント、XRの機能の設定（Viteの設定より優先される）
+├── public/
+│   ├── scenes/                   # 場所ごとのシーンの構成（forest、coast）
+│   └── ui/                       # VR空間のUIのパネル（UIKitML）
+├── scripts/
+│   └── generate-scenes.ts        # 森と海辺の木・茂み・岩の初期配置を作る
+└── src/
+    ├── index.ts                  # World.create() と、システムの登録
+    ├── assets.ts                 # アセットの一覧
+    ├── components.ts             # コンポーネントの一覧
+    ├── environment/              # 環境の入力と、風景・自然音への変換（純粋な関数。Nodeでテストする）
+    │   ├── state.ts              # 入力の型（利用者が選ぶ場所と天気、時刻、雨の強さ）
+    │   ├── clock.ts              # 経過時間から、時刻と雨の強さを進める
+    │   ├── config.ts             # 対応表（空の色、太陽、霧、風、音量など）
+    │   ├── scene-params.ts       # 風景のパラメーターへの変換
+    │   ├── soundscape-params.ts  # 自然音の音量への変換
+    │   ├── blend.ts              # 切り替えのときの補間
+    │   └── controller.ts         # 選択と経過時間を持ち、切り替えの移り変わりを作る
+    ├── runtime/
+    │   ├── environment.ts        # 体験の中で共有する環境のコントローラー
+    │   └── dev-hooks.ts          # 開発中に、コンソールから環境を変えるための関数（window.ambient）
+    ├── systems/
+    │   ├── atmosphere.ts         # 時刻と天気で、空・太陽と月の光・環境光・霧を変える
+    │   ├── rain.ts               # 雨粒を降らせる
+    │   ├── place.ts              # 選んだ場所のシーンを読み込む
+    │   ├── water.ts              # 小川と海の波を動かす
+    │   └── fps-meter.ts          # 開発中のフレームレートの表示
+    ├── scene-assets/             # 手続きで作る3Dの部品（木、茂み、岩、地面、小川、砂浜、海）
+    │   └── lib/                  # 部品作りの道具、地形の配置、水面の素材
+    └── lib/                      # どこからも依存しない道具（乱数、数値の補間）
 ```
 
-今のシーンは、仮の地面だけである。森と海辺の風景は#9と#10で作る。
+場所は森と海辺の2つで、`public/scenes/`にシーンが1つずつある。最初は森から始まる。場所を切り替えると、霧で景色を隠している間にシーンを入れ替える。
+
+森と海辺の木・茂み・岩の配置は、`node scripts/generate-scenes.ts`で作り直せる。乱数のシードが固定なので、何度実行しても同じ配置になる。エディターでシーンを手で直した後に実行すると、その変更は上書きされる。
 
 ### 開発中に環境を変える
 
@@ -72,7 +92,7 @@ public/ui/            VR空間のUIのパネル（UIKitML）
 
 ```js
 ambient.select({ weather: 'rain' }); // 雨にする（4秒かけて移り変わる）
-ambient.select({ place: 'coast' });  // 海辺にする
+ambient.select({ place: 'coast' });  // 海辺にする（霧で隠して入れ替える）
 ambient.setHour(18);                 // 時刻を18時にする
 ambient.state();                     // 今の環境
 ```

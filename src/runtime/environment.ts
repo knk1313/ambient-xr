@@ -4,8 +4,8 @@
  * 雨の強さのゆらぎは、起動のたびに違うシードで変える。
  */
 
-import { EnvironmentController } from './environment/controller.js';
-import type { SceneParams } from './environment/scene-params.js';
+import { EnvironmentController } from '../environment/controller.js';
+import type { SceneParams } from '../environment/scene-params.js';
 
 export const environment = new EnvironmentController(
   { place: 'forest', weather: 'clear' },

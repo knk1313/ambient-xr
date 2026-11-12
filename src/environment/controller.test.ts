@@ -64,6 +64,26 @@ describe('環境の移り変わり', () => {
     expect(c.soundscapeParams().waves).toBeGreaterThan(0.5);
   });
 
+  it('場所を切り替えると、霧が真ん中で最も濃くなり、4秒で晴れる', () => {
+    const c = make();
+    expect(c.placeProgress()).toBeNull();
+    c.select({ place: 'coast' });
+    expect(c.placeVeil()).toBe(0);
+    c.advance(TRANSITION_SECONDS / 2);
+    expect(c.placeProgress()).toBeCloseTo(0.5);
+    expect(c.placeVeil()).toBeCloseTo(1);
+    c.advance(TRANSITION_SECONDS / 2);
+    expect(c.placeProgress()).toBeNull();
+    expect(c.placeVeil()).toBe(0);
+  });
+
+  it('天気だけを切り替えたときは、霧で隠さない', () => {
+    const c = make();
+    c.select({ weather: 'rain' });
+    c.advance(TRANSITION_SECONDS / 2);
+    expect(c.placeVeil()).toBe(0);
+  });
+
   it('補間の曲線は 0 と 1 で止まり、真ん中で 0.5 を通る', () => {
     expect(easeInOut(-1)).toBe(0);
     expect(easeInOut(0.5)).toBe(0.5);

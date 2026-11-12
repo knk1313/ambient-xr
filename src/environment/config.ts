@@ -6,7 +6,8 @@
 
 import type { Place, Weather } from './state.js';
 
-export type Rgb = readonly [number, number, number];
+export type { Rgb } from '../lib/math.js';
+import type { Rgb } from '../lib/math.js';
 
 /** 時刻ごとの値。間は線形に補間し、24時は0時につなぐ */
 export type HourKeyframes<T> = readonly (readonly [hour: number, value: T])[];
