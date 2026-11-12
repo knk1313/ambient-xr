@@ -11,8 +11,19 @@ updates:
       development:
         dependency-type: development
         update-types: [minor, patch]
-    # 大きな版上げを止めたい依存があれば ignore に書く（理由もコメントで残す）
-    # IWSDK は three を super-three の版に固定して使うため、上げるときは IWSDK の対応版に合わせる
+    # 次の依存は、IWSDK の対応版に合わせて手で上げる。Dependabot では上げない
+    ignore:
+      # IWSDK が three を super-three@0.181.0 に固定しているため、型の版もそろえる
+      # （0.x の版では minor の更新でも API が変わる）
+      - dependency-name: "@types/three"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # IWSDK 1.0.1 の作成ツールが指定した版（TypeScript 5、Vite 7）から上げない
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: vite
+        update-types: ["version-update:semver-major"]
+      # IWSDK の各パッケージは版をそろえて上げる必要があるため、まとめて手で上げる
+      - dependency-name: "@iwsdk/*"
     open-pull-requests-limit: 5
 
   - package-ecosystem: github-actions
