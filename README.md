@@ -52,8 +52,10 @@ npm run build
 .
 ├── iwsdk.config.json             # シーン、アセット、コンポーネント、XRの機能の設定（Viteの設定より優先される）
 ├── public/
-│   ├── scenes/                   # シーンの構成（JSON）
+│   ├── scenes/                   # 場所ごとのシーンの構成（forest、coast）
 │   └── ui/                       # VR空間のUIのパネル（UIKitML）
+├── scripts/
+│   └── generate-scenes.ts        # 森と海辺の木・茂み・岩の初期配置を作る
 └── src/
     ├── index.ts                  # World.create() と、システムの登録
     ├── assets.ts                 # アセットの一覧
@@ -62,12 +64,17 @@ npm run build
     ├── environment-runtime.ts    # 体験の中で共有する環境のコントローラー
     ├── atmosphere.ts             # 時刻と天気で、空・太陽と月の光・環境光・霧を変えるシステム
     ├── rain.ts                   # 雨粒を降らせるシステム
-    ├── scene-assets/             # 手続きで作る3Dの部品
+    ├── place.ts                  # 選んだ場所のシーンを読み込むシステム
+    ├── water.ts                  # 小川と海の波を動かすシステム
+    ├── scene-assets/             # 手続きで作る3Dの部品（木、茂み、岩、地面、小川、砂浜、海）
+    │   └── lib/                  # 部品作りの道具、地形の配置、水面の素材
     ├── fps-meter.ts              # 開発中のフレームレートの表示
     └── dev-hooks.ts              # 開発中に、コンソールから環境を変えるための関数（window.ambient）
 ```
 
-今のシーンは、仮の地面だけである。森と海辺の風景は#9と#10で作る。
+場所は森と海辺の2つで、`public/scenes/`にシーンが1つずつある。最初は森から始まる。場所を切り替えると、霧で景色を隠している間にシーンを入れ替える。
+
+森と海辺の木・茂み・岩の配置は、`node scripts/generate-scenes.ts`で作り直せる。乱数のシードが固定なので、何度実行しても同じ配置になる。エディターでシーンを手で直した後に実行すると、その変更は上書きされる。
 
 ### 開発中に環境を変える
 
@@ -75,7 +82,7 @@ npm run build
 
 ```js
 ambient.select({ weather: 'rain' }); // 雨にする（4秒かけて移り変わる）
-ambient.select({ place: 'coast' });  // 海辺にする
+ambient.select({ place: 'coast' });  // 海辺にする（霧で隠して入れ替える）
 ambient.setHour(18);                 // 時刻を18時にする
 ambient.state();                     // 今の環境
 ```
