@@ -20,8 +20,18 @@ export const SOUND_TUNING: Record<Sound, SoundTuning> = {
   wind: { mix: 0.6, refDistance: 15 },
   waves: { mix: 0.9, refDistance: 12 },
   stream: { mix: 0.6, refDistance: 8 },
-  birds: { mix: 0.35, refDistance: 8 },
-  insects: { mix: 0.2, refDistance: 3 },
+  // 鳥と虫は録音（−24 LUFS にそろえたもの）に合わせた値。小川の約半分の大きさになる
+  birds: { mix: 1.4, refDistance: 8 },
+  insects: { mix: 0.4, refDistance: 3 },
+};
+
+/**
+ * 録音で鳴らす音と、その録音のファイル（public/ からの場所）。ここにない音は、手続きで作る仮の音で鳴らす。
+ * 出典は CREDITS.md に書く（Issue #7）
+ */
+export const RECORDINGS: Partial<Record<Sound, string>> = {
+  birds: 'audio/birds-forest.ogg',
+  insects: 'audio/insects-night.ogg',
 };
 
 /** 利用者の耳の高さ（m）。ステレオの経路で、距離による音量の下がり方を見積もるのに使う */
