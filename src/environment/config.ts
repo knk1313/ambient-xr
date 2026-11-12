@@ -14,6 +14,20 @@ export type HourKeyframes<T> = readonly (readonly [hour: number, value: T])[];
 /** 環境を変えたとき、風景と音が移り変わるのにかける秒数。#8 と #11 で共通に使う */
 export const TRANSITION_SECONDS = 4;
 
+/** 時刻の進み方。startHour 時から始まり、現実の secondsPerHour 秒で1時間進む */
+export const CLOCK = { startHour: 12, secondsPerHour: 60 } as const;
+
+/**
+ * 雨の強さのゆらぎ。ゆっくりした波（小雨と本降りの行き来）と、短い波（強弱のむら）を重ねる。
+ * weight の合計は 1 にする
+ */
+export const RAIN_INTENSITY = {
+  min: 0.15,
+  max: 1,
+  slow: { periodSeconds: 90, weight: 0.75 },
+  fast: { periodSeconds: 15, weight: 0.25 },
+} as const;
+
 /** 空の色（天頂と地平線）。晴れのときの色で、雲が多いほど灰色に寄せる */
 export const SKY_KEYFRAMES: HourKeyframes<{ zenith: Rgb; horizon: Rgb }> = [
   [0, { zenith: [0.01, 0.02, 0.06], horizon: [0.03, 0.05, 0.12] }],
@@ -49,10 +63,7 @@ export const AMBIENT = { night: 0.05, day: 0.45 } as const;
 /** 天気ごとの雲の量（0〜1）。強さ 0 のときの値と、強さ 1 で足す値 */
 export const CLOUD_COVER: Record<Weather, { base: number; perIntensity: number }> = {
   clear: { base: 0, perIntensity: 0 },
-  cloudy: { base: 0.4, perIntensity: 0.5 },
   rain: { base: 0.7, perIntensity: 0.3 },
-  snow: { base: 0.6, perIntensity: 0.3 },
-  fog: { base: 0.5, perIntensity: 0 },
 };
 
 /** 雲が最も多いとき、太陽の光をどれだけ減らすか */
@@ -61,27 +72,19 @@ export const CLOUD_DIMMING = 0.7;
 /** 霧の濃さ（Three.js の FogExp2 の density）。強さ 0 のときの値と、強さ 1 で足す値 */
 export const FOG_DENSITY: Record<Weather, { base: number; perIntensity: number }> = {
   clear: { base: 0.001, perIntensity: 0 },
-  cloudy: { base: 0.003, perIntensity: 0.002 },
   rain: { base: 0.005, perIntensity: 0.015 },
-  snow: { base: 0.01, perIntensity: 0.03 },
-  fog: { base: 0.02, perIntensity: 0.08 },
 };
 
 /** 風の強さ（0〜1）。場所ごとの基本の値 */
 export const WIND_BY_PLACE: Record<Place, number> = {
   forest: 0.15,
   coast: 0.5,
-  mountain: 0.6,
-  river: 0.2,
 };
 
 /** 風の強さに、天気が強さ 1 のときに足す値 */
 export const WIND_BY_WEATHER: Record<Weather, number> = {
   clear: 0,
-  cloudy: 0.1,
   rain: 0.3,
-  snow: 0.2,
-  fog: -0.1,
 };
 
 /** 自然音の音量（0〜1）の対応 */
@@ -91,12 +94,12 @@ export const SOUND = {
   wind: { threshold: 0.05, gain: 0.8 },
   waves: { base: 0.6, perWind: 0.4 },
   stream: {
-    byPlace: { forest: 0.35, coast: 0, mountain: 0, river: 0.9 } as Record<Place, number>,
+    byPlace: { forest: 0.35, coast: 0 } as Record<Place, number>,
     /** 雨が強さ 1 のときに足す値。川の水が増える */
     perRain: 0.1,
   },
   birds: {
-    byPlace: { forest: 1, coast: 0.2, mountain: 0.5, river: 0.7 } as Record<Place, number>,
+    byPlace: { forest: 1, coast: 0.2 } as Record<Place, number>,
     /** 時刻ごとの鳴く量。夜明けにいちばん鳴く */
     byHour: [
       [0, 0],
@@ -110,7 +113,7 @@ export const SOUND = {
     ] as HourKeyframes<number>,
   },
   insects: {
-    byPlace: { forest: 1, coast: 0.2, mountain: 0.4, river: 0.8 } as Record<Place, number>,
+    byPlace: { forest: 1, coast: 0.2 } as Record<Place, number>,
     /** 時刻ごとの鳴く量。夕方から夜に鳴く */
     byHour: [
       [0, 1],
@@ -122,23 +125,17 @@ export const SOUND = {
   },
 } as const;
 
-/** 生き物の鳴く量に掛ける、天気ごとの係数。雨と雪は強さで変わる */
+/** 生き物の鳴く量に掛ける、天気ごとの係数。雨は強さで変わる */
 export const CREATURE_WEATHER: Record<
   'birds' | 'insects',
   Record<Weather, (intensity: number) => number>
 > = {
   birds: {
     clear: () => 1,
-    cloudy: () => 0.8,
-    fog: () => 0.6,
     rain: (i) => 1 - 0.9 * i,
-    snow: (i) => 0.3 * (1 - i),
   },
   insects: {
     clear: () => 1,
-    cloudy: () => 0.9,
-    fog: () => 0.7,
     rain: (i) => 1 - i,
-    snow: () => 0,
   },
 };

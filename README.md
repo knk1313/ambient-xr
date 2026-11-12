@@ -54,7 +54,7 @@ src/index.ts          World.create() と、システムの登録
 src/assets.ts         アセットの一覧
 src/components.ts     コンポーネントの一覧
 src/fps-meter.ts      開発中のフレームレートの表示
-src/environment/      環境の入力（場所・時刻・天気・強さ）と、風景・自然音のパラメーターへの変換
+src/environment/      環境の入力（利用者が選ぶ場所と天気、時刻と雨の強さの進み方）と、風景・自然音のパラメーターへの変換
 public/scenes/        シーンの構成（JSON）
 public/ui/            VR空間のUIのパネル（UIKitML）
 ```

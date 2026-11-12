@@ -35,8 +35,8 @@ export interface SceneParams {
   cloudCover: number;
   /** Three.js の FogExp2 の density */
   fogDensity: number;
-  precipitation: { kind: 'none' | 'rain' | 'snow'; amount: number };
-  /** 風の強さ（0〜1）。木の揺れ、雨の降る角度、風の音に使う */
+  precipitation: { kind: 'none' | 'rain'; amount: number };
+  /** 風の強さ（0〜1）。場所と天気から求める。木の揺れ、雨の降る角度、風の音に使う */
   wind: number;
 }
 
@@ -86,7 +86,7 @@ export function toSceneParams(state: EnvironmentState): SceneParams {
   const moonIntensity = MOON.intensity * moonHeight * (1 - CLOUD_DIMMING * cloudCover);
 
   const fog = FOG_DENSITY[s.weather];
-  const precipitationKind = s.weather === 'rain' || s.weather === 'snow' ? s.weather : 'none';
+  const precipitationKind = s.weather === 'rain' ? 'rain' : 'none';
 
   return {
     period: periodForHour(s.hour),
