@@ -14,3 +14,8 @@ updates:
     # 大きな版上げを止めたい依存があれば ignore に書く（理由もコメントで残す）
     # IWSDK は three を super-three の版に固定して使うため、上げるときは IWSDK の対応版に合わせる
     open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
