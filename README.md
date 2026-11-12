@@ -125,4 +125,5 @@ ambient.state();                     // 今の環境
 ambient.ui();                        // 操作の UI の状態（パネルが開いているか、案内の段階）
 ambient.audio();                     // 自然音の状態（鳴っているか、空間かステレオか、左右の耳の音の大きさ）
 ambient.setAudioMode('stereo');      // 自然音を空間に置かずに鳴らす（'spatial' で戻す）
+ambient.solo('birds');               // 1つの音だけを鳴らす（null ですべてに戻す）
 ```
