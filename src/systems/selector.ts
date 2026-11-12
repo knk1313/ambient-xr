@@ -46,6 +46,8 @@ export class SelectorSystem extends createSystem({}) {
   private entity: Entity | null = null;
   private buttons = new Map<string, ButtonLike & { getWorldPosition?(v: Vector3): Vector3 }>();
   private open = false;
+  /** パネルを読み込む前にトリガーが押されたら true。読み込めたらすぐ開く */
+  private openRequested = false;
   private sinceOpen = 0;
   private session: XRSession | null = null;
   private readonly onSelectStart = () => this.handleSelectStart();
@@ -75,6 +77,7 @@ export class SelectorSystem extends createSystem({}) {
     }
     this.cleanupFuncs.push(() => this.entity?.dispose());
     this.refreshButtons();
+    if (this.openRequested) this.show();
   }
 
   update(delta: number): void {
@@ -96,7 +99,11 @@ export class SelectorSystem extends createSystem({}) {
   }
 
   private show(): void {
-    if (this.panel == null || this.entity == null) return;
+    if (this.panel == null || this.entity == null) {
+      this.openRequested = true;
+      return;
+    }
+    this.openRequested = false;
     placeInFront(this.panel, this.player.head, this.head, PANEL_DISTANCE, PANEL_DROP);
     this.refreshButtons();
     this.panel.visible = true;
