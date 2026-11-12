@@ -40,6 +40,12 @@ npm test
 npm run build
 ```
 
+## PWA
+
+Questのアプリ一覧から起動できるよう、PWAのマニフェストとアイコンを置いている。Questにインストールしたアプリ（TWA）として起動したときは、すぐVR空間に入る。ブラウザーのタブで開いたときは、今までどおり「Enter XR」のボタンから入る。
+
+アイコンは`node scripts/generate-icons.ts`で作り直せる。公開先と、Questに入れるAPKの作り方は、まだ決めていない（[#20](https://github.com/knk1313/ambient-xr/issues/20)）。
+
 ## Questの実機で開く
 
 [#2](https://github.com/knk1313/ambient-xr/issues/2)で手順を決める。
@@ -52,11 +58,14 @@ npm run build
 .
 ├── iwsdk.config.json             # シーン、アセット、コンポーネント、XRの機能の設定（Viteの設定より優先される）
 ├── public/
+│   ├── manifest.webmanifest      # PWA のマニフェスト
+│   ├── icons/                    # PWA のアイコン（scripts/generate-icons.ts で作る）
 │   ├── scenes/                   # 場所ごとのシーンの構成（forest、coast）
 │   └── ui/
 │       └── selector.uikitml      # 場所と天気を選ぶパネル（アイコンのボタン4つ）
 ├── scripts/
-│   └── generate-scenes.ts        # 森と海辺の木・茂み・岩の初期配置を作る
+│   ├── generate-scenes.ts        # 森と海辺の木・茂み・岩の初期配置を作る
+│   └── generate-icons.ts         # PWA のアイコンを作る
 └── src/
     ├── index.ts                  # World.create() と、システムの登録
     ├── assets.ts                 # アセットの一覧
