@@ -11,7 +11,7 @@ import { environmentAt } from './clock.js';
 import { TRANSITION_SECONDS } from './config.js';
 import { type SceneParams, toSceneParams } from './scene-params.js';
 import { type SoundscapeParams, toSoundscapeParams } from './soundscape-params.js';
-import type { EnvironmentState, UserSelection } from './state.js';
+import type { EnvironmentState, Place, UserSelection } from './state.js';
 
 export class EnvironmentController {
   private current: UserSelection;
@@ -20,6 +20,8 @@ export class EnvironmentController {
   private sincePlaceChange = Number.POSITIVE_INFINITY;
   private fromScene: SceneParams | null = null;
   private fromSound: SoundscapeParams | null = null;
+  /** 新しい場所のシーンを読み込んでいる間 true。霧を最も濃いところで止めておく */
+  private placeHeld = false;
 
   constructor(
     initial: UserSelection,
@@ -46,6 +48,8 @@ export class EnvironmentController {
     this.elapsed += deltaSeconds;
     this.sinceChange += deltaSeconds;
     this.sincePlaceChange += deltaSeconds;
+    // シーンを読み込み終えるまで、霧は最も濃いところ（真ん中）から先へ進めない
+    if (this.placeHeld) this.sincePlaceChange = Math.min(this.sincePlaceChange, TRANSITION_SECONDS / 2);
   }
 
   /** 経過時間を直接決める（開発中の確認用） */
@@ -65,6 +69,27 @@ export class EnvironmentController {
     if (merged.place !== this.current.place) this.sincePlaceChange = 0;
     this.current = merged;
     this.sinceChange = 0;
+  }
+
+  /**
+   * 新しい場所のシーンを読み込んでいる間は true にする（PlaceSystem が呼ぶ）。
+   * 読み込みが遅くても、霧が晴れて元の場所が見えてしまわないようにする
+   */
+  holdPlaceChange(hold: boolean): void {
+    this.placeHeld = hold;
+  }
+
+  /**
+   * 場所の切り替えをやめ、place に戻す（新しいシーンを読み込めなかったとき）。
+   * 霧は最も濃いところから晴らし、風景と音は今見えている値から元の場所へ移る
+   */
+  cancelPlaceChange(place: Place): void {
+    this.fromScene = this.sceneParams();
+    this.fromSound = this.soundscapeParams();
+    this.current = { ...this.current, place };
+    this.sinceChange = 0;
+    this.placeHeld = false;
+    this.sincePlaceChange = Math.min(this.sincePlaceChange, TRANSITION_SECONDS / 2);
   }
 
   /**
