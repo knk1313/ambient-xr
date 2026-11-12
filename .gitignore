@@ -43,3 +43,6 @@ pids/
 .cursor/mcp.json
 .vscode/mcp.json
 .codex/config.toml
+
+# 確認用の画像（PR に貼る前の一時ファイル）
+artifacts/

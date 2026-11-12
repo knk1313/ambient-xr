@@ -1,4 +1,4 @@
-import { defineAssets } from '@iwsdk/core';
+import { AssetType, defineAssets } from '@iwsdk/core';
 import {
   createBroadleafTree,
   createBush,
@@ -12,7 +12,12 @@ import {
   createSea,
 } from './scene-assets/terrain.scene-asset.js';
 
+const publicAssetUrl = (filePath: string): string =>
+  `${import.meta.env.BASE_URL}${filePath.replace(/^\/+/u, '')}`;
+
 export default defineAssets({
+  // 場所と天気を選ぶパネル（Issue #12）
+  'selector-panel': { url: publicAssetUrl('ui/selector.uikitml'), type: AssetType.UIKitML, name: 'Selector Panel' },
   'pine-tree': createPineTree(),
   'broadleaf-tree': createBroadleafTree(),
   bush: createBush(),
