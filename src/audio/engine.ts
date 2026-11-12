@@ -7,8 +7,9 @@
  */
 
 import { SOUNDS, type Sound, type SoundscapeParams } from '../environment/soundscape-params.js';
-import { EAR_HEIGHT, GAIN_SMOOTHING, MAX_DISTANCE, MODE_FADE, SOUND_TUNING } from './config.js';
+import { EAR_HEIGHT, GAIN_SMOOTHING, MAX_DISTANCE, MODE_FADE, RECORDINGS, SOUND_TUNING } from './config.js';
 import { type Emitter, EMITTERS, emitterCount } from './emitters.js';
+import { createSampleSource } from './sample.js';
 import type { SoundSource } from './source.js';
 import { createProceduralSource } from './synth.js';
 
@@ -31,6 +32,9 @@ export class SoundscapeEngine {
   private readonly meters: [AnalyserNode, AnalyserNode];
   private readonly samples = new Float32Array(1024);
   private modeValue: AudioMode = 'spatial';
+  /** 1つの音だけを鳴らすとき、その音。null ならすべて鳴らす（開発中に音を聞き分けるため） */
+  private soloSound: Sound | null = null;
+  private lastParams: SoundscapeParams | null = null;
 
   constructor() {
     const ctx = this.ctx;
@@ -57,7 +61,7 @@ export class SoundscapeEngine {
    */
   private connectEmitter(emitter: Emitter, index: number): void {
     const ctx = this.ctx;
-    const source = createProceduralSource(ctx, emitter.sound, 1000 + index * 37);
+    const source = this.createSource(emitter.sound, 1000 + index * 37);
     const gain = new GainNode(ctx, { gain: 0 });
     source.output.connect(gain);
 
@@ -81,6 +85,14 @@ export class SoundscapeEngine {
     this.sources.push(source);
   }
 
+  /** 録音があれば録音を、なければ手続きで作る仮の音を、音源にする */
+  private createSource(sound: Sound, seed: number): SoundSource {
+    const procedural = () => createProceduralSource(this.ctx, sound, seed);
+    const recording = RECORDINGS[sound];
+    if (recording == null) return procedural();
+    return createSampleSource(this.ctx, `${import.meta.env.BASE_URL}${recording}`, seed, procedural);
+  }
+
   get mode(): AudioMode {
     return this.modeValue;
   }
@@ -96,9 +108,11 @@ export class SoundscapeEngine {
 
   /** 自然音のパラメーターに合わせて、音ごとの音量を変える。同じ音の点は、点の数で割って大きさをそろえる */
   setVolumes(params: SoundscapeParams): void {
+    this.lastParams = params;
     const now = this.ctx.currentTime;
     for (const sound of SOUNDS) {
-      const target = (SOUND_TUNING[sound].mix * params[sound]) / Math.sqrt(emitterCount(sound));
+      const muted = this.soloSound != null && this.soloSound !== sound;
+      const target = muted ? 0 : (SOUND_TUNING[sound].mix * params[sound]) / Math.sqrt(emitterCount(sound));
       for (const gain of this.gains.get(sound) ?? []) gain.gain.setTargetAtTime(target, now, GAIN_SMOOTHING);
     }
   }
@@ -115,6 +129,12 @@ export class SoundscapeEngine {
     l.upX.value = up[0];
     l.upY.value = up[1];
     l.upZ.value = up[2];
+  }
+
+  /** 1つの音だけを鳴らす。null ですべてに戻す（開発中に、音ごとの音量を聞き分けるため） */
+  solo(sound: Sound | null): void {
+    this.soloSound = sound;
+    if (this.lastParams) this.setVolumes(this.lastParams);
   }
 
   /** 空間に置いて鳴らすか、ステレオで鳴らすかを切り替える（#13 で聞き比べる） */
