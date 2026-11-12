@@ -40,6 +40,8 @@ npm test
 npm run build
 ```
 
+画面や音の振る舞いは、管理されたブラウザーで確かめる。手順は[scripts/checks/README.md](scripts/checks/README.md)にある。
+
 ## PWA
 
 Questのアプリ一覧から起動できるよう、PWAのマニフェストとアイコンを置いている。Questにインストールしたアプリ（TWA）として起動したときは、すぐVR空間に入る。ブラウザーのタブで開いたときは、今までどおり「Enter XR」のボタンから入る。
@@ -66,6 +68,7 @@ Questのアプリ一覧から起動できるよう、PWAのマニフェストと
 │   └── ui/
 │       └── selector.uikitml      # 場所と天気を選ぶパネル（アイコンのボタン4つ）
 ├── scripts/
+│   ├── checks/                   # 管理されたブラウザーで動作を確かめるスクリプト（README あり）
 │   ├── generate-scenes.ts        # 森と海辺の木・茂み・岩の初期配置を作る
 │   └── generate-icons.ts         # PWA のアイコンを作る
 └── src/
@@ -79,6 +82,7 @@ Questのアプリ一覧から起動できるよう、PWAのマニフェストと
     │   ├── scene-params.ts       # 風景のパラメーターへの変換
     │   ├── soundscape-params.ts  # 自然音の音量への変換
     │   ├── blend.ts              # 切り替えのときの補間
+    │   ├── ibl.ts                # 環境光の色と明るさ、作り直すかどうかの判断
     │   └── controller.ts         # 選択と経過時間を持ち、切り替えの移り変わりを作る
     ├── audio/                    # 自然音を空間に置いて鳴らす
     │   ├── config.ts             # 調整の値（音ごとの音量、音量が下がり始める距離）
@@ -87,10 +91,12 @@ Questのアプリ一覧から起動できるよう、PWAのマニフェストと
     │   ├── noise.ts              # 手続きで音を作る道具（ノイズ、フィルター、揺らぎ）
     │   ├── synth.ts              # 手続きで作る仮の自然音（録音やモデルの音に差し替える）
     │   ├── sample.ts             # 録音を繰り返し鳴らす音源
+    │   ├── voice-routing.ts      # 鳴っていない点を、重い処理（HRTF）から外す判断
     │   └── engine.ts             # 音源を PannerNode（HRTF）で空間に置く。ステレオとの切り替え
     ├── runtime/
     │   ├── environment.ts        # 体験の中で共有する環境のコントローラー
     │   ├── audio.ts              # 体験の中で共有する自然音のエンジン
+    │   ├── place-loader.ts       # 選んだ場所のシーンを、霧に合わせて読み込む判断
     │   ├── ui-state.ts           # 操作の UI の今の状態（自動の確かめで読む）
     │   └── dev-hooks.ts          # 開発中に、コンソールから環境を変えるための関数（window.ambient）
     ├── systems/
@@ -104,7 +110,7 @@ Questのアプリ一覧から起動できるよう、PWAのマニフェストと
     │   ├── head.ts               # 頭の位置と向きを読む、パネルを頭の前に置く
     │   └── fps-meter.ts          # 開発中のフレームレートの表示
     ├── scene-assets/             # 手続きで作る3Dの部品（木、茂み、岩、地面、小川、砂浜、海）
-    │   └── lib/                  # 部品作りの道具、地形の配置、水面の素材
+    │   └── lib/                  # 部品作りの道具、地形の配置、水面の素材と波の位相
     └── lib/                      # どこからも依存しない道具（乱数、数値の補間）
 ```
 
@@ -131,6 +137,7 @@ ambient.select({ weather: 'rain' }); // 雨にする（4秒かけて移り変わ
 ambient.select({ place: 'coast' });  // 海辺にする（霧で隠して入れ替える）
 ambient.setHour(18);                 // 時刻を18時にする
 ambient.state();                     // 今の環境
+ambient.veil();                      // 場所の切り替えで景色を隠す霧の濃さ（0〜1）
 ambient.ui();                        // 操作の UI の状態（パネルが開いているか、案内の段階）
 ambient.audio();                     // 自然音の状態（鳴っているか、空間かステレオか、左右の耳の音の大きさ）
 ambient.setAudioMode('stereo');      // 自然音を空間に置かずに鳴らす（'spatial' で戻す）

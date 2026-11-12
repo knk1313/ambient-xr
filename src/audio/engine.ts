@@ -6,12 +6,13 @@
  * 比べるために、空間に置かずにステレオで鳴らす経路も並べて持ち、切り替える
  */
 
-import { SOUNDS, type Sound, type SoundscapeParams } from '../environment/soundscape-params.js';
+import type { Sound, SoundscapeParams } from '../environment/soundscape-params.js';
 import { EAR_HEIGHT, GAIN_SMOOTHING, MAX_DISTANCE, MODE_FADE, RECORDINGS, SOUND_TUNING } from './config.js';
 import { type Emitter, EMITTERS, emitterCount } from './emitters.js';
 import { createSampleSource } from './sample.js';
 import type { SoundSource } from './source.js';
 import { createProceduralSource } from './synth.js';
+import { nextRouting, type RoutingState } from './voice-routing.js';
 
 export type AudioMode = 'spatial' | 'stereo';
 
@@ -22,12 +23,21 @@ function attenuationAtOrigin(emitter: Emitter): number {
   return refDistance / Math.max(refDistance, Math.hypot(x, y - EAR_HEIGHT, z));
 }
 
+/** 1つの点の音の経路。鳴っていない間は、HRTF とステレオの経路から外す */
+interface Voice extends RoutingState {
+  sound: Sound;
+  gain: GainNode;
+  panner: PannerNode;
+  distance: GainNode;
+  stereo: StereoPannerNode;
+}
+
 export class SoundscapeEngine {
   readonly ctx = new AudioContext();
   private readonly master = this.ctx.createGain();
   private readonly spatialBus = this.ctx.createGain();
   private readonly stereoBus = this.ctx.createGain();
-  private readonly gains = new Map<Sound, GainNode[]>();
+  private readonly voices: Voice[] = [];
   private readonly sources: SoundSource[] = [];
   private readonly meters: [AnalyserNode, AnalyserNode];
   private readonly samples = new Float32Array(1024);
@@ -50,12 +60,11 @@ export class SoundscapeEngine {
     splitter.connect(this.meters[0], 0);
     splitter.connect(this.meters[1], 1);
 
-    for (const sound of SOUNDS) this.gains.set(sound, []);
     EMITTERS.forEach((emitter, i) => this.connectEmitter(emitter, i));
   }
 
   /**
-   * 1つの点を、音源 → 音量 → PannerNode（HRTF）→ 空間の経路とつなぐ。
+   * 1つの点の、音源 → 音量 → PannerNode（HRTF）→ 空間の経路を作る。音量が上がるまでは、音量より先はつながない。
    * ステレオの経路は、頭の向きに関係なく、点ごとに左右へ少しずつ散らすだけにする。
    * 距離による音量の下がり方だけは空間の経路とそろえ、聞き比べで差が出るのを向きだけにする
    */
@@ -75,14 +84,31 @@ export class SoundscapeEngine {
       positionY: emitter.position[1],
       positionZ: emitter.position[2],
     });
-    gain.connect(panner).connect(this.spatialBus);
-
     const distance = new GainNode(ctx, { gain: attenuationAtOrigin(emitter) });
     const stereo = new StereoPannerNode(ctx, { pan: ((index * 0.618) % 1) * 1.2 - 0.6 });
-    gain.connect(distance).connect(stereo).connect(this.stereoBus);
+    distance.connect(stereo);
 
-    this.gains.get(emitter.sound)?.push(gain);
+    this.voices.push({ sound: emitter.sound, gain, panner, distance, stereo, connected: false, silentSince: null });
     this.sources.push(source);
+  }
+
+  /** 点の音量より先（HRTF とステレオの経路）を、つなぐか外す */
+  private route(voice: Voice, connected: boolean): void {
+    if (voice.connected === connected) return;
+    if (connected) {
+      voice.gain.connect(voice.panner).connect(this.spatialBus);
+      voice.gain.connect(voice.distance);
+      voice.stereo.connect(this.stereoBus);
+    } else {
+      voice.gain.disconnect();
+      voice.panner.disconnect();
+      voice.stereo.disconnect();
+    }
+  }
+
+  /** HRTF の処理につながっている点の数（開発中の確かめ用） */
+  get activeVoices(): number {
+    return this.voices.filter((v) => v.connected).length;
   }
 
   /** 録音があれば録音を、なければ手続きで作る仮の音を、音源にする */
@@ -110,10 +136,16 @@ export class SoundscapeEngine {
   setVolumes(params: SoundscapeParams): void {
     this.lastParams = params;
     const now = this.ctx.currentTime;
-    for (const sound of SOUNDS) {
-      const muted = this.soloSound != null && this.soloSound !== sound;
-      const target = muted ? 0 : (SOUND_TUNING[sound].mix * params[sound]) / Math.sqrt(emitterCount(sound));
-      for (const gain of this.gains.get(sound) ?? []) gain.gain.setTargetAtTime(target, now, GAIN_SMOOTHING);
+    for (const voice of this.voices) {
+      const muted = this.soloSound != null && this.soloSound !== voice.sound;
+      const target = muted
+        ? 0
+        : (SOUND_TUNING[voice.sound].mix * params[voice.sound]) / Math.sqrt(emitterCount(voice.sound));
+      const next = nextRouting(voice, target, now);
+      this.route(voice, next.connected);
+      voice.connected = next.connected;
+      voice.silentSince = next.silentSince;
+      voice.gain.gain.setTargetAtTime(target, now, GAIN_SMOOTHING);
     }
   }
 

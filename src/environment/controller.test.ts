@@ -84,6 +84,44 @@ describe('環境の移り変わり', () => {
     expect(c.placeVeil()).toBe(0);
   });
 
+  it('シーンを読み込んでいる間は、霧を最も濃いまま止め、読み終えたら晴らす', () => {
+    const c = make();
+    c.select({ place: 'coast' });
+    c.advance(TRANSITION_SECONDS / 2);
+    c.holdPlaceChange(true);
+    c.advance(10);
+    expect(c.placeVeil()).toBeCloseTo(1);
+    c.holdPlaceChange(false);
+    c.advance(TRANSITION_SECONDS / 2);
+    expect(c.placeVeil()).toBe(0);
+  });
+
+  it('場所の切り替えをやめると、元の場所に戻り、霧は晴れていく', () => {
+    const c = make();
+    c.select({ place: 'coast' });
+    c.advance(TRANSITION_SECONDS / 2);
+    c.holdPlaceChange(true);
+    c.advance(3);
+    c.cancelPlaceChange('forest');
+    expect(c.selection.place).toBe('forest');
+    expect(c.placeVeil()).toBeCloseTo(1);
+    c.advance(TRANSITION_SECONDS / 4);
+    expect(c.placeVeil()).toBeLessThan(1);
+    c.advance(TRANSITION_SECONDS / 4);
+    expect(c.placeVeil()).toBe(0);
+  });
+
+  it('場所の切り替えをやめても、音は今の値から移り、飛ばない', () => {
+    const c = make();
+    c.select({ place: 'coast' });
+    c.advance(TRANSITION_SECONDS / 2);
+    const before = c.soundscapeParams().waves;
+    c.cancelPlaceChange('forest');
+    expect(c.soundscapeParams().waves).toBeCloseTo(before);
+    c.advance(TRANSITION_SECONDS);
+    expect(c.soundscapeParams().waves).toBe(0);
+  });
+
   it('補間の曲線は 0 と 1 で止まり、真ん中で 0.5 を通る', () => {
     expect(easeInOut(-1)).toBe(0);
     expect(easeInOut(0.5)).toBe(0.5);
