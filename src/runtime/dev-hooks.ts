@@ -1,5 +1,7 @@
 import { CLOCK } from '../environment/config.js';
 import { type UserSelection, wrapHour } from '../environment/state.js';
+import type { AudioMode } from '../audio/engine.js';
+import { soundscape } from './audio.js';
 import { environment } from './environment.js';
 import { uiState } from './ui-state.js';
 
@@ -18,6 +20,12 @@ export function installDevHooks(): void {
     scene: () => environment.sceneParams(),
     /** 操作の UI の状態（パネルが開いているか、案内の段階、ボタンの位置） */
     ui: () => uiState,
+    /** 自然音の状態（鳴っているか、空間かステレオか、左右の耳の音の大きさ） */
+    audio: () => ({ running: soundscape().running, mode: soundscape().mode, ...soundscape().levels() }),
+    /** 空間に置いて鳴らすか（spatial）、ステレオで鳴らすか（stereo）を切り替える */
+    setAudioMode: (mode: AudioMode) => soundscape().setMode(mode),
+    /** 音を始める（自動の確かめで、クリックの代わりに使う） */
+    startAudio: () => soundscape().resume(),
   };
   (window as unknown as { ambient: typeof hooks }).ambient = hooks;
 }
