@@ -10,6 +10,7 @@ import type { Place, Weather } from '../environment/state.js';
 import { environment } from '../runtime/environment.js';
 import { uiState } from '../runtime/ui-state.js';
 import { placeInFront } from './head.js';
+import { isSkyGrab } from './sky-grab.js';
 
 /** パネルの大きさの倍率。UIKit の単位は cm なので、幅約380 → 約38cm */
 const PANEL_SCALE = 0.1;
@@ -38,7 +39,7 @@ type ButtonLike = {
  * 場所と天気を選ぶパネル（Issue #12）。
  *
  * 選んでいないときは何も出さない。コントローラーのトリガーかハンドトラッキングのピンチ（WebXR の select）で
- * 目の前に出し、選んだらすぐ消す。何も選ばなくても AUTO_CLOSE_SECONDS で消す。
+ * 目の前に出し（空に向けたときは出さず、空をつかむ操作にする）、選んだらすぐ消す。何も選ばなくても AUTO_CLOSE_SECONDS で消す。
  * 場所を切り替えるとシーンが入れ替わるため、パネルは persistent なエンティティにして残す
  */
 export class SelectorSystem extends createSystem({}) {
@@ -50,7 +51,7 @@ export class SelectorSystem extends createSystem({}) {
   private openRequested = false;
   private sinceOpen = 0;
   private session: XRSession | null = null;
-  private readonly onSelectStart = () => this.handleSelectStart();
+  private readonly onSelectStart = (event: XRInputSourceEvent) => this.handleSelectStart(event.inputSource);
   private readonly head = new Vector3();
   /** パネルを開いたときに呼ぶ。最初の案内（HintSystem）を消すのに使う */
   static onOpen: (() => void) | null = null;
@@ -94,8 +95,10 @@ export class SelectorSystem extends createSystem({}) {
     if (this.sinceOpen >= AUTO_CLOSE_SECONDS) this.close();
   }
 
-  private handleSelectStart(): void {
-    if (!this.open) this.show();
+  private handleSelectStart(source: XRInputSource): void {
+    // 空に向けた押し込みは、空をつかんで時刻を回す操作（SkyGrabSystem）に譲る
+    if (this.open || isSkyGrab(source, this.player.raySpaces, this.head)) return;
+    this.show();
   }
 
   private show(): void {

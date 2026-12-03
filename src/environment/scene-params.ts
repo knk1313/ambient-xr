@@ -63,6 +63,19 @@ export function sunPosition(hour: number): CelestialPosition {
   };
 }
 
+/**
+ * 太陽の向き（単位ベクトル、北 = -Z、東 = +X）を out に書く。sunPosition と同じ動きで、オブジェクトを作らない。
+ * 空の太陽と月の円盤（CelestialSystem）が毎フレーム使う。月の向きは hour + 12 で求める
+ */
+export function writeSunDirection(hour: number, out: { [index: number]: number }): void {
+  const t = wrapHour(hour - SUN.sunrise) / 24;
+  const az = ((90 + t * 360) * Math.PI) / 180;
+  const el = (SUN.maxElevation * Math.sin(2 * Math.PI * t) * Math.PI) / 180;
+  out[0] = Math.sin(az) * Math.cos(el);
+  out[1] = Math.sin(el);
+  out[2] = -Math.cos(az) * Math.cos(el);
+}
+
 export function windFor(state: EnvironmentState): number {
   const s = normalizeState(state);
   return clamp01(WIND_BY_PLACE[s.place] + WIND_BY_WEATHER[s.weather] * s.intensity);
