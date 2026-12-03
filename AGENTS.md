@@ -1,11 +1,6 @@
 # AGENTS.md
 
-このファイルは、このリポジトリで動くAIコーディングエージェント（Claude Code、OpenAI Codex）が共通で参照する。前半はIWSDKの作成ツールが置いたIWSDK固有の注意（英語）、後半はこのリポジトリの規約である。
-
-- **Claude Code**：ルートの`CLAUDE.md`が`@AGENTS.md`で取り込む
-- **OpenAI Codex**：ルートの`AGENTS.md`を直接読み込む
-
-プロジェクトの概要は`README.md`を、開発の計画はGitHubのIssueとマイルストーンを参照。
+前半（英語）はIWSDKの作成ツールが置いたIWSDK固有の注意、後半はこのリポジトリの規約である。プロジェクトの概要は`README.md`を、開発の計画はGitHubのIssueとマイルストーンを参照。
 
 ## IWSDK project
 
@@ -225,14 +220,14 @@ skill directory and state when they apply.
 | 用途 | コマンド |
 | --- | --- |
 | 依存のインストール | `npm install` |
-| 開発サーバー（管理されたブラウザーとエミュレーターを開く） | `npm run dev` |
+| 開発サーバー | `npm run dev` |
 | 開発サーバーの状態 | `npm run dev:status` |
 | 開発サーバーを止める | `npm run dev:down` |
 | 型の検査 | `npm run typecheck` |
-| 単体テスト（Vitest） | `npm test` |
+| 単体テスト | `npm test` |
 | ビルド | `npm run build` |
 
-コードを変えたら、作業を終える前に`npm run typecheck`、`npm test`、`npm run build`が通ることを確かめる。CIも同じ3つを検査する。
+コードを変えたら、作業を終える前に`npm run typecheck`、`npm test`、`npm run build`が通ることを確かめる。
 
 ## git操作
 
@@ -242,17 +237,21 @@ skill directory and state when they apply.
 - `add`、`commit`、`push`、`merge`、`rebase`、`reset`、`stash`
 - PRの作成
 
-コードの変更は、作業ツリーに残すところまでで止める。状態を確認する読み取り専用のコマンド（`git status`、`git log`、`git diff`など）は実行してよい。
+コードの変更は、作業ツリーに残すところまでで止める。読み取り専用のコマンド（`git status`、`git log`、`git diff`など）は実行してよい。
 
-## ドキュメントとコードの食い違い
+## ドキュメント
 
-**ドキュメントと既存のコードが食い違うときは、コードの書き方に従う**。READMEや注記の説明が古いまま残っていることがあるため、動いているコードを正とする。
+**ドキュメントと既存のコードが食い違うときは、動いているコードを正とする**。
 
-見つけた食い違いは、その場で黙って直さず、作業の最後の返答ですべて挙げる。ドキュメントを直すかどうかは、人間が決める。
+- コードを変えたら、それを説明するドキュメントも同じ変更の中で直す
+- ほかの食い違いは、正しい中身がコードから確かめられ、1つの節に収まるなら、その場で直して返答に書く
+- コードのほうが誤りかもしれないもの、方針や仕様を変えるもの、1つの節を超えるものは直さず、最後の返答で挙げる
+- 情報を増やしすぎない。コードを読めばわかることは書かず、ほかの文書にあることはリンクにする。書き足す前に、古い記述を消せないか見る
+- Markdownの文書は、AGENTS.mdを含め、1ファイル10,000文字以内にする（数え方：UTF-8のロケールで`wc -m`）。新しく超えるなら削るか、ファイルを分けてリンクする。すでに超えているファイルは、触っても文字数を増やさない
 
 ## 規約
 
 - **コミットメッセージ**：日本語。1行目に`feat:`などの種別prefixを付ける（`feat`、`fix`、`refactor`、`perf`、`chore`、`docs`、`test`、`ci`）。
-- **Issue**：タイトルに種別prefixを付ける。本文は`.github/ISSUE_TEMPLATE/`のテンプレート（`機能追加.md`か`バグ修正.md`）を選び、その見出し構成のまま全項目を埋める。調査タスクは`機能追加.md`を使う。
+- **Issue**：タイトルに種別prefixを付ける。本文は`.github/ISSUE_TEMPLATE/`のテンプレートを選び、その見出し構成のまま全項目を埋める。調査タスクは`機能追加.md`を使う。
 - **PR**：`.github/pull_request_template.md`の見出し構成のまま全項目を埋める。
 - **コードのコメント・ドキュメント文字列**：日本語で書く。
