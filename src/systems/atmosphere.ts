@@ -10,9 +10,12 @@ import type { Rgb } from '../environment/config.js';
 import { GROUND_SHADE, iblChanged, type IblValues, iblValues } from '../environment/ibl.js';
 import type { CelestialPosition } from '../environment/scene-params.js';
 import { environment, latestScene } from '../runtime/environment.js';
+import { uiState } from '../runtime/ui-state.js';
 
 /** 風景のパラメーターを計算し直す間隔（秒）。空の色はゆっくり変わるため、毎フレームは要らない */
 const SCENE_REFRESH_SECONDS = 0.1;
+/** 空をつかんで時刻を回している間の、計算し直す間隔（秒）。空の色と光が手の動きに遅れないよう短くする */
+const SCENE_REFRESH_SECONDS_GRABBING = 1 / 30;
 /** 環境光（IBL）を作り直す最短の間隔（秒）。作り直しは PMREM の計算で重いため、値が目に見えて変わったときだけ、この間隔を空けて作り直す */
 const IBL_MIN_INTERVAL = 0.5;
 /** 太陽と月の光源を置く距離（m）。向きだけが効く */
@@ -72,7 +75,8 @@ export class AtmosphereSystem extends createSystem({}) {
       this.apply(true);
       return;
     }
-    if (this.sinceScene < SCENE_REFRESH_SECONDS) return;
+    const interval = uiState.skyGrab ? SCENE_REFRESH_SECONDS_GRABBING : SCENE_REFRESH_SECONDS;
+    if (this.sinceScene < interval) return;
     this.sinceScene = 0;
     this.apply(this.sinceIbl >= IBL_MIN_INTERVAL);
   }

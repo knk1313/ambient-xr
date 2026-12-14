@@ -9,6 +9,7 @@
 import type { Sound, SoundscapeParams } from '../environment/soundscape-params.js';
 import { EAR_HEIGHT, GAIN_SMOOTHING, MAX_DISTANCE, MODE_FADE, RECORDINGS, SOUND_TUNING } from './config.js';
 import { type Emitter, EMITTERS, emitterCount } from './emitters.js';
+import { ImpactVoice } from './impact.js';
 import { createSampleSource } from './sample.js';
 import type { SoundSource } from './source.js';
 import { createProceduralSource } from './synth.js';
@@ -175,6 +176,14 @@ export class SoundscapeEngine {
     const now = this.ctx.currentTime;
     this.spatialBus.gain.setTargetAtTime(mode === 'spatial' ? 1 : 0, now, MODE_FADE / 3);
     this.stereoBus.gain.setTargetAtTime(mode === 'stereo' ? 1 : 0, now, MODE_FADE / 3);
+  }
+
+  /**
+   * 手に当たる雨粒のような、操作に応じて鳴らす短い音の経路を作る。
+   * 自然音の音量の操作（solo、空間とステレオの切り替え）は受けず、いつも手の位置から空間に鳴らす
+   */
+  createImpactVoice(seed: number): ImpactVoice {
+    return new ImpactVoice(this.ctx, this.master, seed);
   }
 
   /** 左右の耳の音の大きさ（RMS） */

@@ -12,7 +12,7 @@ import { uiState } from '../runtime/ui-state.js';
 import { placeInFront } from './head.js';
 import { SelectorSystem } from './selector.js';
 
-const TEXT = 'トリガー（つまむ）で、場所と天気を選べます';
+const LINES = ['トリガー（つまむ）で、場所と天気を選べます', '空に向けて押したまま横に動かすと、時間が回ります'];
 /** XR のセッションが始まってから案内を出すまでの秒数と、出しておく秒数 */
 const DELAY_SECONDS = 3;
 const SHOW_SECONDS = 10;
@@ -23,9 +23,10 @@ const DISTANCE = 1.2;
 const DROP = 0.03;
 /** Canvas の1ピクセルを何m で描くか。文字の高さ 48px が約4cm（1.2m 先で約2度）になる */
 const METERS_PER_PIXEL = 0.00083;
-/** 文字の大きさ、板の高さ、文の左右の余白（px） */
+/** 文字の大きさ、1行の高さ、文の左右の余白（px） */
 const FONT = '600 48px system-ui, "Noto Sans JP", "Hiragino Sans", sans-serif';
-const HEIGHT = 128;
+const LINE_HEIGHT = 80;
+const PADDING_Y = 24;
 const PADDING_X = 64;
 
 /**
@@ -51,18 +52,21 @@ export class HintSystem extends createSystem({}) {
     }
     // 文の幅を測ってから、左右に余白を足した大きさにする
     context.font = FONT;
-    canvas.width = Math.ceil(context.measureText(TEXT).width + PADDING_X * 2);
-    canvas.height = HEIGHT;
+    const textWidth = Math.max(...LINES.map((line) => context.measureText(line).width));
+    canvas.width = Math.ceil(textWidth + PADDING_X * 2);
+    canvas.height = LINE_HEIGHT * LINES.length + PADDING_Y * 2;
     context.fillStyle = 'rgba(255, 255, 255, 0.92)';
     context.beginPath();
-    context.roundRect(0, 0, canvas.width, canvas.height, canvas.height / 2);
+    context.roundRect(0, 0, canvas.width, canvas.height, 48);
     context.fill();
     context.fillStyle = '#272727';
     // canvas の大きさを変えると描画の設定が戻るため、字体を設定し直す
     context.font = FONT;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.fillText(TEXT, canvas.width / 2, canvas.height / 2 + 2);
+    LINES.forEach((line, i) => {
+      context.fillText(line, canvas.width / 2, PADDING_Y + LINE_HEIGHT * (i + 0.5) + 2);
+    });
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
     this.material = new MeshBasicMaterial({ map: texture, transparent: true, opacity: 0, depthWrite: false });

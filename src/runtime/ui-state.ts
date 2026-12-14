@@ -7,4 +7,10 @@ export const uiState = {
   hint: 'waiting' as 'waiting' | 'showing' | 'hiding' | 'done',
   /** パネルを開いたときの、各ボタンのワールド座標（m） */
   buttons: {} as Record<string, [number, number, number]>,
+  /** 空をつかんで時刻を回している間 true（SkyGrabSystem） */
+  skyGrab: false,
+  /** 空をつかんでいる間に札に出している時刻（「18:40」） */
+  skyGrabHour: '',
+  /** 体験の始まりから、手に当たった雨粒の数（RainCatchSystem） */
+  rainHits: 0,
 };
