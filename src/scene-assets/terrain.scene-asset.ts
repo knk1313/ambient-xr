@@ -1,60 +1,98 @@
 import { BufferAttribute, BufferGeometry, Color, Mesh, PlaneGeometry } from '@iwsdk/core';
+import { fbm3 } from './lib/noise.js';
 import { beachHeight, forestHeight, SEA_LEVEL, SHORE_X, STREAM, streamZ } from './lib/layout.js';
-import { makeRandom } from '../lib/random.js';
 import { namedMesh } from './lib/mesh-kit.js';
 import { createWaterMaterial } from './lib/water.js';
 
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const smooth = (a: number, b: number, v: number) => {
+  const t = clamp01((v - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+const tmp = new Color();
+
+/** 地面の1点の見た目。色と、模様の重み（nature-material.ts の R 樹皮、G 岩と砂、B 葉、A 地面） */
+interface GroundLook {
+  color: Color;
+  mask: [number, number, number, number];
+}
+
 /**
- * 平らな格子を、高さの関数と色の関数で地形にする。面ごとに色を決め、ローポリの面が見えるようにする。
- * 原点が利用者の立つ位置で、xz の範囲は [x0, x1] × [z0, z1]
+ * 平らな格子を、高さの関数と見た目の関数で地形にする。頂点を共有するなめらかな面にし、
+ * 色は位置のノイズでまだらに混ぜる。原点が利用者の立つ位置で、xz の範囲は [x0, x1] × [z0, z1]。
+ * micro は細かな起伏（m）。木や岩の配置が使う高さの関数（layout.ts）は変えず、見た目だけに足す
  */
 function terrain(
   name: string,
   range: { x0: number; x1: number; z0: number; z1: number },
   segments: [number, number],
   height: (x: number, z: number) => number,
-  color: (x: number, z: number, y: number, rand: () => number) => number,
-  seed: number,
+  look: (x: number, z: number, y: number, slope: number, out: GroundLook) => void,
+  options: { micro: number; uvScale: number; seed: number },
 ): Mesh {
   const w = range.x1 - range.x0;
   const d = range.z1 - range.z0;
-  const plane = new PlaneGeometry(w, d, segments[0], segments[1]);
-  plane.rotateX(-Math.PI / 2);
-  plane.translate(range.x0 + w / 2, 0, range.z0 + d / 2);
-  const g = plane.toNonIndexed();
-  plane.dispose();
+  const g = new PlaneGeometry(w, d, segments[0], segments[1]);
+  g.rotateX(-Math.PI / 2);
+  g.translate(range.x0 + w / 2, 0, range.z0 + d / 2);
   const pos = g.getAttribute('position');
   for (let i = 0; i < pos.count; i += 1) {
-    pos.setY(i, height(pos.getX(i), pos.getZ(i)));
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    // 足元（半径4m）は平らなまま残す
+    const keep = Math.min(1, Math.hypot(x, z) / 4);
+    const micro = (fbm3(x * 0.45, 0, z * 0.45, 3, options.seed) - 0.5) * 2 * options.micro * keep;
+    pos.setY(i, height(x, z) + micro);
   }
-  const rand = makeRandom(seed);
+  g.computeVertexNormals();
+  const normals = g.getAttribute('normal');
   const colors = new Float32Array(pos.count * 3);
-  const c = new Color();
-  for (let i = 0; i < pos.count; i += 3) {
-    const x = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
-    const z = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
-    const y = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
-    c.setHex(color(x, z, y, rand));
-    for (let v = 0; v < 3; v += 1) c.toArray(colors, (i + v) * 3);
+  const uvs = new Float32Array(pos.count * 2);
+  const masks = new Float32Array(pos.count * 4);
+  const out: GroundLook = { color: new Color(), mask: [0, 0, 0, 1] };
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    look(x, z, pos.getY(i), 1 - normals.getY(i), out);
+    out.color.toArray(colors, i * 3);
+    uvs[i * 2] = x / options.uvScale;
+    uvs[i * 2 + 1] = z / options.uvScale;
+    masks.set(out.mask, i * 4);
   }
   g.setAttribute('color', new BufferAttribute(colors, 3));
-  g.computeVertexNormals();
+  g.setAttribute('detailUv', new BufferAttribute(uvs, 2));
+  g.setAttribute('detailMask', new BufferAttribute(masks, 4));
+  g.deleteAttribute('uv');
   return namedMesh(name, g);
 }
 
-/** 森の地面。ゆるい起伏があり、北の小川の部分がくぼむ。半径約90m */
+/** 森の地面。ゆるい起伏があり、北の小川の部分がくぼむ。半径約90m。苔、落ち葉、岸の泥をまだらに混ぜる */
 export function createForestFloor(): Mesh {
   return terrain(
     'ForestFloor',
     { x0: -90, x1: 90, z0: -90, z1: 90 },
-    [120, 120],
+    [160, 160],
     forestHeight,
-    (x, z, _y, rand) => {
-      if (Math.abs(z - streamZ(x)) < STREAM.width / 2 + STREAM.bankWidth) return rand() < 0.5 ? 0x56523f : 0x4f4b3b;
-      const r = rand();
-      return r < 0.6 ? 0x3e5a32 : r < 0.92 ? 0x43603a : 0x4c5a36;
+    (x, z, y, slope, out) => {
+      const patch = fbm3(x * 0.08, 0, z * 0.08, 4, 73);
+      const fine = fbm3(x * 0.5, 0, z * 0.5, 3, 79);
+      out.color.setHex(0x3d5a2c);
+      // 落ち葉の溜まった茶色い所と、湿って暗い苔の所
+      out.color.lerp(tmp.setHex(0x5e4b31), smooth(0.56, 0.72, patch) * 0.6);
+      out.color.lerp(tmp.setHex(0x2b4022), smooth(0.45, 0.25, patch) * 0.7);
+      out.color.lerp(tmp.setHex(0x55703a), smooth(0.45, 0.75, fine) * 0.5);
+      // 小川の岸は泥と砂利。水際ほど濡れて暗い
+      const fromStream = Math.abs(z - streamZ(x));
+      const bank = smooth(STREAM.width / 2 + STREAM.bankWidth + 0.6, STREAM.width / 2 + 0.3, fromStream);
+      out.color.lerp(tmp.setHex(0x57503f), bank);
+      out.color.lerp(tmp.setHex(0x34302a), smooth(-0.2, -0.42, y) * 0.8);
+      out.color.multiplyScalar(1 - slope * 0.6);
+      out.mask[0] = 0;
+      out.mask[1] = bank;
+      out.mask[2] = 0;
+      out.mask[3] = 1 - bank;
     },
-    71,
+    { micro: 0.07, uvScale: 1.6, seed: 71 },
   );
 }
 
@@ -77,26 +115,39 @@ export function createForestStream(): Mesh {
   geometry.computeVertexNormals();
   const mesh = new Mesh(
     geometry,
-    createWaterMaterial({ color: 0x3b6f7a, amplitude: 0.025, wavelength: 1.1, speed: 0.7, opacity: 0.85 }),
+    createWaterMaterial({ color: 0x2b4a44, amplitude: 0.02, wavelength: 1.1, speed: 0.7, opacity: 0.9, ripple: 0.9, roughness: 0.22, reflection: 0.55 }),
   );
   mesh.name = 'ForestStream';
   return mesh;
 }
 
-/** 海辺の砂浜。西（-X）の海に向かって下り、東は草の生えた砂丘になる */
+/** 海辺の砂浜。西（-X）の海に向かって下り、東は草の生えた砂丘になる。波打ち際は濡れて暗い */
 export function createBeach(): Mesh {
   return terrain(
     'Beach',
     { x0: SHORE_X - 6, x1: 80, z0: -90, z1: 90 },
-    [60, 72],
+    [90, 160],
     beachHeight,
-    (x, _z, y, rand) => {
-      if (y < SEA_LEVEL + 0.15) return rand() < 0.5 ? 0xa8956f : 0x9e8b66; // 濡れた砂
-      if (y > 1.0) return rand() < 0.6 ? 0x7d8a52 : 0x6f7c48; // 砂丘の草
-      const r = rand();
-      return r < 0.6 ? 0xd8c7a0 : r < 0.9 ? 0xcfbd95 : 0xe0d1ad;
+    (x, z, y, _slope, out) => {
+      const patch = fbm3(x * 0.1, 0, z * 0.1, 4, 89);
+      out.color.setHex(0xd9c8a2);
+      out.color.lerp(tmp.setHex(0xc9b48a), smooth(0.4, 0.7, patch) * 0.8);
+      // 打ち上げられた海藻や貝の、少し暗い帯
+      const wrack = smooth(0.35, 0, Math.abs(x - (SHORE_X + 2.4 + (patch - 0.5) * 2)));
+      out.color.lerp(tmp.setHex(0x8f7d5d), wrack * 0.5);
+      // 濡れた砂。海面に近いほど暗く、少し青みに寄る
+      const wet = smooth(SEA_LEVEL + 0.25, SEA_LEVEL - 0.05, y);
+      out.color.lerp(tmp.setHex(0x8a7656), wet);
+      out.color.lerp(tmp.setHex(0x5e5444), smooth(SEA_LEVEL, SEA_LEVEL - 0.3, y));
+      // 砂丘の草。高い所ほど多く、まだらに生える
+      const grass = smooth(0.6, 1.3, y + (patch - 0.5) * 0.8);
+      out.color.lerp(tmp.setHex(patch > 0.55 ? 0x7c8a4e : 0x6a7a42), grass);
+      out.mask[0] = 0;
+      out.mask[1] = 1 - grass;
+      out.mask[2] = 0;
+      out.mask[3] = grass;
     },
-    83,
+    { micro: 0.04, uvScale: 0.9, seed: 83 },
   );
 }
 
@@ -108,7 +159,7 @@ export function createSea(): Mesh {
   plane.translate(SHORE_X + 4 - width / 2, SEA_LEVEL, 0);
   const mesh = new Mesh(
     plane,
-    createWaterMaterial({ color: 0x2c5f78, amplitude: 0.12, wavelength: 7, speed: 2.2 }),
+    createWaterMaterial({ color: 0x1d4a5c, amplitude: 0.12, wavelength: 7, speed: 2.2, shore: { x: SHORE_X }, ripple: 0.5 }),
   );
   mesh.name = 'Sea';
   return mesh;
