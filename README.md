@@ -42,6 +42,18 @@ npm run build
 
 画面や音の振る舞いは、管理されたブラウザーで確かめる。手順は[scripts/checks/README.md](scripts/checks/README.md)にある。
 
+## 自然音の API につなぐ
+
+雨・風・波・川は、[nature-audio-gen](https://github.com/knk1313/nature-audio-gen)のモデルで生成した音を、WebSocketで受け取って鳴らす。先にnature-audio-genのリポジトリで、APIサーバーを起動しておく。
+
+```bash
+uv run python -m nature_audio_gen.serve configs/serve/ambient.yaml
+```
+
+- APIの場所は`ws://localhost:8765`が既定である。ページのURLの`?audio-api=ws://...`か、環境変数`VITE_NATURE_AUDIO_URL`で変えられる。`off`にするとAPIを使わない
+- APIにつながらないとき、途中で切れたときは、手続きで作る仮の音で鳴らす
+- 開発中は、コンソールの`ambient.setSource('local')`と`ambient.setSource('model')`で、仮の音とAPIの音を切り替えられる。`ambient.audio().streams`で、音ごとの接続の状態、ためている秒数、途切れた回数を見られる
+
 ## PWA
 
 Questのアプリ一覧から起動できるよう、PWAのマニフェストとアイコンを置いている。Questにインストールしたアプリ（TWA）として起動したときは、すぐVR空間に入る。ブラウザーのタブで開いたときは、今までどおり「Enter XR」のボタンから入る。
@@ -91,6 +103,10 @@ Questのアプリ一覧から起動できるよう、PWAのマニフェストと
     │   ├── noise.ts              # 手続きで音を作る道具（ノイズ、フィルター、揺らぎ）
     │   ├── synth.ts              # 手続きで作る仮の自然音（録音やモデルの音に差し替える）
     │   ├── sample.ts             # 録音を繰り返し鳴らす音源
+    │   ├── stream.ts             # nature-audio-gen の API から、生成した音を WebSocket で受け取る音源
+    │   ├── stream-worklet.ts     # 受け取った音をためて鳴らす AudioWorklet
+    │   ├── stream-buffer.ts      # 受け取った音のリングバッファーと、周波数の変換
+    │   ├── api-url.ts            # API の場所を決める
     │   ├── voice-routing.ts      # 鳴っていない点を、重い処理（HRTF）から外す判断
     │   ├── impact.ts             # 手に当たる雨粒の短い音を、手の位置から鳴らす
     │   └── engine.ts             # 音源を PannerNode（HRTF）で空間に置く。ステレオとの切り替え
