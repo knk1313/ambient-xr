@@ -18,11 +18,6 @@ describe('自然音を鳴らす点', () => {
     }
   });
 
-  it('鳥は頭より高く、虫は膝より低い', () => {
-    for (const e of EMITTERS.filter((e) => e.sound === 'birds')) expect(e.position[1]).toBeGreaterThan(2);
-    for (const e of EMITTERS.filter((e) => e.sound === 'insects')) expect(e.position[1]).toBeLessThan(0.5);
-  });
-
   it('どの点も、利用者の立つ位置に重ならない', () => {
     for (const e of EMITTERS) expect(Math.hypot(e.position[0], e.position[2])).toBeGreaterThan(1);
   });

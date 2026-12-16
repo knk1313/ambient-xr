@@ -11,12 +11,20 @@ export const RAIN_CATCH = {
   maxHitsPerSecond: 16,
   /** 手がこの高さ（m）より下にあるときは当てない。地面に置いた手や、腰より下に下ろした手 */
   minHandHeight: 0.6,
-  /** 1粒がはじけて飛ぶしぶきの数 */
-  dropletsPerHit: 5,
-  /** しぶきが見えている秒数 */
-  dropletLifeSeconds: 0.35,
+  /** 手に当たる粒が、見え始めてから手に届くまでの高さ（m）と落ちる速さ（m/秒） */
+  incoming: { height: 0.7, speed: 8.5 },
+  /** 1粒がはじけて飛ぶしぶきの数の範囲 */
+  dropletsPerHit: { min: 5, max: 9 },
+  /** しぶきの半径（m）の範囲。小さい粒ほど速く遠くへ飛ぶ */
+  dropletRadius: { min: 0.0007, max: 0.0022 },
+  /** しぶきが見えている秒数の範囲 */
+  dropletLifeSeconds: { min: 0.35, max: 0.7 },
   /** しぶきの飛ぶ速さ（m/秒）。横と上 */
-  dropletSpeed: { side: { min: 0.3, max: 0.9 }, up: { min: 0.5, max: 1.2 } },
+  dropletSpeed: { side: { min: 0.35, max: 1.3 }, up: { min: 0.5, max: 1.5 } },
+  /** 当たったところに広がる輪（王冠）の、最後の半径（m）と秒数 */
+  crown: { radius: 0.022, seconds: 0.14 },
+  /** 手の上に残る水滴。当たった粒がこの割合で残り、この秒数のあいだ手の上をゆっくり伝う */
+  bead: { chance: 0.45, seconds: { min: 1.2, max: 3 }, radius: { min: 0.0015, max: 0.0035 }, spread: 0.035 },
   /** 1粒の音の大きさ（0〜1）の範囲。粒ごとにばらつかせる */
   hitLevel: { min: 0.12, max: 0.3 },
   /** コントローラーに伝える振動の強さ（0〜1）と長さ（ミリ秒） */

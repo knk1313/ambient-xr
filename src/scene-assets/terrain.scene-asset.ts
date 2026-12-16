@@ -1,7 +1,9 @@
-import { BufferAttribute, BufferGeometry, Color, Mesh, PlaneGeometry } from '@iwsdk/core';
+import { BufferAttribute, BufferGeometry, Color, Mesh, PlaneGeometry, Vector3 } from '@iwsdk/core';
+import { makeRandom } from '../lib/random.js';
 import { fbm3 } from './lib/noise.js';
 import { beachHeight, forestHeight, SEA_LEVEL, SHORE_X, STREAM, streamZ } from './lib/layout.js';
-import { namedMesh } from './lib/mesh-kit.js';
+import { mergeParts, namedMesh } from './lib/mesh-kit.js';
+import { grassTufts } from './lib/plant-kit.js';
 import { createWaterMaterial } from './lib/water.js';
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -68,19 +70,22 @@ function terrain(
 
 /** 森の地面。ゆるい起伏があり、北の小川の部分がくぼむ。半径約90m。苔、落ち葉、岸の泥をまだらに混ぜる */
 export function createForestFloor(): Mesh {
-  return terrain(
+  const floor = terrain(
     'ForestFloor',
     { x0: -90, x1: 90, z0: -90, z1: 90 },
     [160, 160],
     forestHeight,
     (x, z, y, slope, out) => {
       const patch = fbm3(x * 0.08, 0, z * 0.08, 4, 73);
+      const mid = fbm3(x * 0.23, 0, z * 0.23, 3, 83);
       const fine = fbm3(x * 0.5, 0, z * 0.5, 3, 79);
-      out.color.setHex(0x3d5a2c);
+      out.color.setHex(0x3a5229);
       // 落ち葉の溜まった茶色い所と、湿って暗い苔の所
-      out.color.lerp(tmp.setHex(0x5e4b31), smooth(0.56, 0.72, patch) * 0.6);
-      out.color.lerp(tmp.setHex(0x2b4022), smooth(0.45, 0.25, patch) * 0.7);
-      out.color.lerp(tmp.setHex(0x55703a), smooth(0.45, 0.75, fine) * 0.5);
+      out.color.lerp(tmp.setHex(0x5a4630), smooth(0.5, 0.68, patch) * 0.85);
+      out.color.lerp(tmp.setHex(0x24381d), smooth(0.42, 0.22, patch) * 0.85);
+      // 日の当たる所の、乾いて黄ばんだ草
+      out.color.lerp(tmp.setHex(0x6b7440), smooth(0.55, 0.8, mid) * 0.6);
+      out.color.lerp(tmp.setHex(0x50693a), smooth(0.45, 0.75, fine) * 0.35);
       // 小川の岸は泥と砂利。水際ほど濡れて暗い
       const fromStream = Math.abs(z - streamZ(x));
       const bank = smooth(STREAM.width / 2 + STREAM.bankWidth + 0.6, STREAM.width / 2 + 0.3, fromStream);
@@ -94,6 +99,54 @@ export function createForestFloor(): Mesh {
     },
     { micro: 0.07, uvScale: 1.6, seed: 71 },
   );
+  floor.add(createGrass());
+  return floor;
+}
+
+/** 草を生やす範囲の半径（m）と、房の数。遠くは霧と地面の模様に任せ、立つ位置の周りだけに生やす */
+const GRASS = { radius: 13, tufts: 7000, height: 0.3 } as const;
+
+/**
+ * 森の地面に生やす草。落ち葉の溜まった所と小川の中には生やさず、日の当たる所ほど高く黄ばませる。
+ * 葉の素材なので、風で揺れ、雨で濡れる
+ */
+function createGrass(): Mesh {
+  const rand = makeRandom(181);
+  const bases: Vector3[] = [];
+  while (bases.length < GRASS.tufts) {
+    const r = GRASS.radius * Math.sqrt(rand());
+    const a = rand() * Math.PI * 2;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    if (Math.abs(z - streamZ(x)) < STREAM.width / 2 + 0.35) continue;
+    // 範囲の外側ほどまばらにして、草の生えている所の境目をぼかす
+    if (rand() < smooth(GRASS.radius * 0.55, GRASS.radius, r)) continue;
+    // 落ち葉の溜まった所（地面の色と同じノイズ）には少なくする
+    const litter = smooth(0.5, 0.68, fbm3(x * 0.08, 0, z * 0.08, 4, 73));
+    if (rand() < litter * 0.85) continue;
+    bases.push(new Vector3(x, forestHeight(x, z) - 0.04, z));
+  }
+  const mesh = namedMesh(
+    'Grass',
+    mergeParts([
+      {
+        geometry: grassTufts(bases, GRASS.height, rand),
+        color: 0x4a6a30,
+        detail: 'foliage',
+        uv: 'xz',
+        uvScale: 0.3,
+        shade: 0.25,
+        tint: (p, _n, c) => {
+          const dry = smooth(0.55, 0.8, fbm3(p.x * 0.23, 0, p.z * 0.23, 3, 83));
+          c.lerp(tmp.setHex(0x7d8044), dry * 0.6);
+          // 根元は暗く、先は明るい
+          c.multiplyScalar(0.55 + 0.6 * clamp01((p.y - forestHeight(p.x, p.z)) / GRASS.height));
+        },
+      },
+    ]),
+  );
+  mesh.name = 'Grass';
+  return mesh;
 }
 
 /** 森の小川の水面。北を東西に流れ、長さ120m。音源（#11）はこの線に沿って置く */
@@ -123,7 +176,7 @@ export function createForestStream(): Mesh {
 
 /** 海辺の砂浜。西（-X）の海に向かって下り、東は草の生えた砂丘になる。波打ち際は濡れて暗い */
 export function createBeach(): Mesh {
-  return terrain(
+  const beach = terrain(
     'Beach',
     { x0: SHORE_X - 6, x1: 80, z0: -90, z1: 90 },
     [90, 160],
@@ -148,6 +201,43 @@ export function createBeach(): Mesh {
       out.mask[3] = grass;
     },
     { micro: 0.04, uvScale: 0.9, seed: 83 },
+  );
+  beach.add(createDuneGrass());
+  return beach;
+}
+
+/**
+ * 砂丘に生える浜の草。地面の色で草の色を付けた所（高い砂丘）にだけ、細く長い房をまばらに生やす。
+ * 森の草と同じ作りで、風で揺れ、雨で濡れる
+ */
+function createDuneGrass(): Mesh {
+  const rand = makeRandom(191);
+  const bases: Vector3[] = [];
+  for (let tries = 0; tries < 30000 && bases.length < 2600; tries += 1) {
+    const x = 2 + rand() * 26;
+    const z = -26 + rand() * 52;
+    const y = beachHeight(x, z);
+    const patch = fbm3(x * 0.1, 0, z * 0.1, 4, 89);
+    const grass = smooth(0.6, 1.3, y + (patch - 0.5) * 0.8);
+    if (rand() > grass * 0.9) continue;
+    bases.push(new Vector3(x, y - 0.03, z));
+  }
+  return namedMesh(
+    'DuneGrass',
+    mergeParts([
+      {
+        geometry: grassTufts(bases, 0.45, rand),
+        color: 0x7c8a4e,
+        detail: 'foliage',
+        uv: 'xz',
+        uvScale: 0.3,
+        shade: 0.3,
+        tint: (p, _n, c) => {
+          c.lerp(tmp.setHex(0xa59a62), smooth(0.4, 0.75, fbm3(p.x * 0.3, 0, p.z * 0.3, 3, 193)) * 0.6);
+          c.multiplyScalar(0.6 + 0.55 * clamp01((p.y - beachHeight(p.x, p.z)) / 0.45));
+        },
+      },
+    ]),
   );
 }
 

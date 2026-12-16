@@ -1,4 +1,4 @@
-// 自然音の状態を返す。左右の耳の音の大きさは2秒の平均。例：{"hour":6.5,"solo":"birds","wait":3000}
+// 自然音の状態を返す。左右の耳の音の大きさは2秒の平均。例：{"hour":6.5,"solo":"rain","wait":3000}
 import { applySteps, readInput, sleep } from './input.mjs';
 
 export default async function run({ frame, page, workspaceRoot }) {

@@ -99,44 +99,4 @@ export const SOUND = {
     /** 雨が強さ 1 のときに足す値。川の水が増える */
     perRain: 0.1,
   },
-  birds: {
-    byPlace: { forest: 1, coast: 0.2 } as Record<Place, number>,
-    /** 時刻ごとの鳴く量。夜明けにいちばん鳴く */
-    byHour: [
-      [0, 0],
-      [4.5, 0],
-      [5.5, 1],
-      [8, 1],
-      [10, 0.5],
-      [16, 0.5],
-      [18, 0.3],
-      [19.5, 0],
-    ] as HourKeyframes<number>,
-  },
-  insects: {
-    byPlace: { forest: 1, coast: 0.2 } as Record<Place, number>,
-    /** 時刻ごとの鳴く量。夕方から夜に鳴く */
-    byHour: [
-      [0, 1],
-      [4, 1],
-      [6, 0.2],
-      [16, 0.2],
-      [18.5, 1],
-    ] as HourKeyframes<number>,
-  },
 } as const;
-
-/** 生き物の鳴く量に掛ける、天気ごとの係数。雨は強さで変わる */
-export const CREATURE_WEATHER: Record<
-  'birds' | 'insects',
-  Record<Weather, (intensity: number) => number>
-> = {
-  birds: {
-    clear: () => 1,
-    rain: (i) => 1 - 0.9 * i,
-  },
-  insects: {
-    clear: () => 1,
-    rain: (i) => 1 - i,
-  },
-};

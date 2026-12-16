@@ -158,6 +158,90 @@ export function coniferTier(opts: {
 /** 葉のかたまり。球をノイズででこぼこにし、輪郭を葉の茂りらしくする */
 export function leafClump(radius: number, detail: number, rand: () => number, seed: number): BufferGeometry {
   const g = new IcosahedronGeometry(radius, detail);
-  displace(g, radius * 0.28, 2.2 / radius, seed);
+  // 大きなうねりで房に分け、細かなうねりで葉の重なりの凹凸を付ける
+  displace(g, radius * 0.34, 2.2 / radius, seed);
+  displace(g, radius * 0.1, 7 / radius, seed + 7);
   return jitter(g, rand, radius * 0.04);
+}
+
+/**
+ * 葉のかたまりの表面に生やす、小さな葉の板。かたまりの輪郭を細かく割り、葉が重なって茂るように見せる。
+ * 1枚は、葉の付け根から先へ少し反った2つの三角形（ひし形）で、外側を向ける。
+ * 中心は原点で、radius はかたまりの半径（m）、count は枚数、size は葉の長さ（m）
+ */
+export function leafCards(radius: number, count: number, size: number, rand: () => number): BufferGeometry {
+  const positions: number[] = [];
+  const out = (c: Vector3) => c.clone();
+  const n = new Vector3();
+  const t = new Vector3();
+  const b = new Vector3();
+  for (let i = 0; i < count; i += 1) {
+    // 球の上に均等に散らし、下向きの面は少なめにする（下は影になって見えにくい）
+    const y = 1 - 2 * rand() * (0.55 + 0.45 * rand());
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    const a = rand() * Math.PI * 2;
+    n.set(Math.cos(a) * r, y, Math.sin(a) * r).normalize();
+    const base = n.clone().multiplyScalar(radius * (0.8 + rand() * 0.3));
+    // 葉の向き：外へ傾けながら、表面に沿って伸ばす
+    t.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).cross(n).normalize();
+    b.crossVectors(n, t).normalize();
+    const len = size * (0.7 + rand() * 0.6);
+    const wid = len * (0.38 + rand() * 0.18);
+    const tip = base.clone().addScaledVector(t, len).addScaledVector(n, len * (0.45 + rand() * 0.5));
+    const mid = base.clone().addScaledVector(t, len * 0.5).addScaledVector(n, len * 0.12);
+    const left = mid.clone().addScaledVector(b, wid * 0.5);
+    const right = mid.clone().addScaledVector(b, -wid * 0.5);
+    pushTri(positions, null, base, left, right, out);
+    pushTri(positions, null, left, tip, right, out);
+  }
+  return toGeometry(positions, null);
+}
+
+/**
+ * 針葉樹の段の縁に付ける、枝先の房。段の縁から外へ、少し垂れ下がるように細い葉の板を出し、
+ * 段の輪郭をなめらかなスカートではなく、針葉の枝先らしいぎざぎざにする。
+ * rimY は段の縁の高さ（m）、radius は段の半径（m）、count は房の数、length は房の長さ（m）
+ */
+export function needleFringe(rimY: number, radius: number, count: number, length: number, rand: () => number): BufferGeometry {
+  const positions: number[] = [];
+  const axisHint = (c: Vector3) => new Vector3(c.x, 0, c.z);
+  for (let i = 0; i < count; i += 1) {
+    const a = (i / count) * Math.PI * 2 + rand() * 0.5;
+    const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+    const side = new Vector3(-out.z, 0, out.x);
+    const r = radius * (0.72 + rand() * 0.25);
+    const len = length * (0.7 + rand() * 0.6);
+    const wid = len * (0.22 + rand() * 0.12);
+    const base = out.clone().multiplyScalar(r).setY(rimY + 0.04 + rand() * 0.08);
+    const tip = base.clone().addScaledVector(out, len).setY(base.y - len * (0.35 + rand() * 0.35));
+    const mid = base.clone().lerp(tip, 0.45);
+    pushTri(positions, null, base, mid.clone().addScaledVector(side, wid * 0.5), mid.clone().addScaledVector(side, -wid * 0.5), axisHint);
+    pushTri(positions, null, mid.clone().addScaledVector(side, wid * 0.5), tip, mid.clone().addScaledVector(side, -wid * 0.5), axisHint);
+  }
+  return toGeometry(positions, null);
+}
+
+/**
+ * 草の房。1つの房は、根元から外へ少し傾いた細い葉（三角形）を3枚、120度ずつ回して並べる。
+ * どこから見ても2枚ほどが表を向くので、片面だけを描く素材でも房に見える。
+ * bases は房の根元の位置（m）、height は葉の長さの目安（m）
+ */
+export function grassTufts(bases: Vector3[], height: number, rand: () => number): BufferGeometry {
+  const positions: number[] = [];
+  for (const base of bases) {
+    const turn = rand() * Math.PI * 2;
+    const hint = (c: Vector3) => new Vector3(c.x - base.x, 0.15, c.z - base.z);
+    for (let k = 0; k < 3; k += 1) {
+      const a = turn + (k * Math.PI * 2) / 3 + (rand() - 0.5) * 0.6;
+      const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+      const side = new Vector3(-out.z, 0, out.x);
+      const h = height * (0.55 + rand() * 0.9);
+      const w = 0.016 + rand() * 0.016;
+      const lean = h * (0.15 + rand() * 0.45);
+      const root = base.clone().addScaledVector(out, 0.01);
+      const tip = base.clone().addScaledVector(out, lean).setY(base.y + h);
+      pushTri(positions, null, root.clone().addScaledVector(side, w), tip, root.clone().addScaledVector(side, -w), hint);
+    }
+  }
+  return toGeometry(positions, null);
 }

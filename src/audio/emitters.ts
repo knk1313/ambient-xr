@@ -33,10 +33,6 @@ export const EMITTERS: readonly Emitter[] = [
   ...[-24, -8, 8, 24].map((z) => ({ sound: 'waves' as const, position: [SHORE_X - 2, 0, z] as Vec3 })),
   // 川：森の北の小川に沿って並べる
   ...[-18, -6, 6, 18].map((x) => ({ sound: 'stream' as const, position: [x, -0.2, streamZ(x)] as Vec3 })),
-  // 鳥：木の上の高さに3点
-  ...ring('birds', 3, 12, 5, 20),
-  // 虫：草むらの低い位置に3点
-  ...ring('insects', 3, 5, 0.3, 70),
 ];
 
 /** 音ごとの点の数 */

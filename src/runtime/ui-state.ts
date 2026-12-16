@@ -13,4 +13,6 @@ export const uiState = {
   skyGrabHour: '',
   /** 体験の始まりから、手に当たった雨粒の数（RainCatchSystem） */
   rainHits: 0,
+  /** 体（XR の原点）の位置（m）。スティックで歩くと変わる（MoveSystem） */
+  position: [0, 0, 0] as [number, number, number],
 };
