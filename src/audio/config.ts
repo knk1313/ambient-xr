@@ -44,23 +44,50 @@ export const GAIN_SMOOTHING = 0.15;
 export const MODE_FADE = 0.3;
 
 /**
- * nature-audio-gen の API で生成した音を鳴らす音（Issue #15）。API につながらないときは、手続きで作る仮の音で鳴らす
+ * nature-audio-gen のモデルで生成した音を鳴らす音（Issue #15）。生成できないときは、手続きで作る仮の音で鳴らす
  */
 export const MODEL_SOUNDS: readonly Sound[] = ['rain', 'wind', 'waves', 'stream'];
 
-/** API の WebSocket の場所。ページの URL の ?audio-api= か、環境変数 VITE_NATURE_AUDIO_URL で変えられる */
-export const DEFAULT_AUDIO_API = 'ws://localhost:8765';
-
-/** API から受け取る音のため方 */
+/** モデルの音のため方。api は API サーバーから、browser はブラウザーの中で生成するとき */
 export const STREAM = {
-  /** 先に受け取っておく長さ（秒）。通信が一時的に遅れても、この長さまでは途切れない */
-  bufferSeconds: 1.5,
+  api: {
+    /** 先に受け取っておく長さ（秒）。通信が一時的に遅れても、この長さまでは途切れない */
+    bufferSeconds: 1.5,
+    /** つないでから、音の形式が届くまで待つ秒数。過ぎたら仮の音にする */
+    timeoutSeconds: 5,
+  },
+  browser: {
+    /** 先に生成しておく長さ（秒）。生成は1秒ずつなので、それより長くする */
+    bufferSeconds: 3,
+    /** モデルを読み込み終えるまで待つ秒数。モデルは 1 つ 3.5MB ある */
+    timeoutSeconds: 30,
+    /**
+     * 音ごとに生成する独立な音の本数。Quest の CPU で間に合うよう 1 本にし、点ごとに遅らせて鳴らす。
+     * 1本・1秒あたり約7.7億回の積和がかかる
+     */
+    channels: 1,
+    /**
+     * 生成に使う Worker の数。音を振り分け、別々の CPU のコアで並べて生成する。
+     * onnxruntime-web は、ページが cross-origin isolated でないと1つの Worker の中で複数のスレッドを使えないため
+     */
+    workers: 2,
+    /** 生成の区切り方と、天気の強さの効かせ方（nature-audio-gen の configs/serve/ambient.yaml と同じ値） */
+    model: {
+      /** 1回に生成する潜在のフレーム数（50 × 480 標本 = 1秒）。長いほど、前後に足す分の無駄が減る */
+      chunkFrames: 50,
+      contextFrames: 8,
+      temperatureMin: 0.7,
+      temperatureMax: 1.2,
+      smoothingSeconds: 1,
+    },
+  },
   /** 鳴らし始める（足りなくなった後に再び鳴らす）までにためる長さ（秒） */
   startSeconds: 0.5,
-  /** AudioWorklet にためられる長さ（秒） */
+  /** AudioWorklet にためられる長さ（秒）の下限 */
   capacitySeconds: 6,
-  /** つないでから、音の形式が届くまで待つ秒数。過ぎたら仮の音にする */
-  connectTimeoutSeconds: 5,
-  /** 天気の強さを API に送り直す、最小の変化 */
+  /** 天気の強さを送り直す、最小の変化 */
   intensityStep: 0.02,
 };
+
+/** 生成した本数より点が多いとき、同じ音を点ごとに遅らせる秒数。互いに割り切れない長さにする */
+export const DECORRELATE_DELAYS = [1.37, 2.71, 0.83, 3.59];

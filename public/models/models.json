@@ -1,0 +1,45 @@
+{
+  "created_at": "2026-12-16T09:52:11+09:00",
+  "categories": {
+    "rain": {
+      "file": "rain.onnx",
+      "run": "rain-24k-adv-enc-20261117-013158",
+      "step": 10000,
+      "sample_rate": 24000,
+      "hop_length": 480,
+      "latent_dim": 16,
+      "noise_bands": 64,
+      "gain": 2.9791831630924874
+    },
+    "wind": {
+      "file": "wind.onnx",
+      "run": "wind-24k-adv-enc-20261214-232522",
+      "step": 10000,
+      "sample_rate": 24000,
+      "hop_length": 480,
+      "latent_dim": 16,
+      "noise_bands": 64,
+      "gain": 3.3730379166469584
+    },
+    "waves": {
+      "file": "waves.onnx",
+      "run": "waves-24k-adv-enc-20261215-094651",
+      "step": 10000,
+      "sample_rate": 24000,
+      "hop_length": 480,
+      "latent_dim": 16,
+      "noise_bands": 64,
+      "gain": 3.4130384018512268
+    },
+    "stream": {
+      "file": "stream.onnx",
+      "run": "stream-24k-adv-enc-20261215-200048",
+      "step": 10000,
+      "sample_rate": 24000,
+      "hop_length": 480,
+      "latent_dim": 16,
+      "noise_bands": 64,
+      "gain": 2.026992933279651
+    }
+  }
+}
