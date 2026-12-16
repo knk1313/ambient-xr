@@ -3,6 +3,7 @@ import { makeRandom } from '../lib/random.js';
 import { fbm3 } from './lib/noise.js';
 import { beachHeight, forestHeight, SEA_LEVEL, SHORE_X, STREAM, streamZ } from './lib/layout.js';
 import { mergeParts, namedMesh } from './lib/mesh-kit.js';
+import { groundMaterial } from './lib/nature-material.js';
 import { grassTufts } from './lib/plant-kit.js';
 import { createWaterMaterial } from './lib/water.js';
 
@@ -12,6 +13,12 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 const tmp = new Color();
+
+/** 地面と草は、焼いた足元の陰りを読む素材で描く */
+function onGround(mesh: Mesh): Mesh {
+  mesh.material = groundMaterial;
+  return mesh;
+}
 
 /** 地面の1点の見た目。色と、模様の重み（nature-material.ts の R 樹皮、G 岩と砂、B 葉、A 地面） */
 interface GroundLook {
@@ -65,7 +72,7 @@ function terrain(
   g.setAttribute('detailUv', new BufferAttribute(uvs, 2));
   g.setAttribute('detailMask', new BufferAttribute(masks, 4));
   g.deleteAttribute('uv');
-  return namedMesh(name, g);
+  return onGround(namedMesh(name, g));
 }
 
 /** 森の地面。ゆるい起伏があり、北の小川の部分がくぼむ。半径約90m。苔、落ち葉、岸の泥をまだらに混ぜる */
@@ -126,7 +133,7 @@ function createGrass(): Mesh {
     if (rand() < litter * 0.85) continue;
     bases.push(new Vector3(x, forestHeight(x, z) - 0.04, z));
   }
-  const mesh = namedMesh(
+  const mesh = onGround(namedMesh(
     'Grass',
     mergeParts([
       {
@@ -144,7 +151,7 @@ function createGrass(): Mesh {
         },
       },
     ]),
-  );
+  ));
   mesh.name = 'Grass';
   return mesh;
 }
@@ -222,7 +229,7 @@ function createDuneGrass(): Mesh {
     if (rand() > grass * 0.9) continue;
     bases.push(new Vector3(x, y - 0.03, z));
   }
-  return namedMesh(
+  return onGround(namedMesh(
     'DuneGrass',
     mergeParts([
       {
@@ -238,7 +245,7 @@ function createDuneGrass(): Mesh {
         },
       },
     ]),
-  );
+  ));
 }
 
 /** 海面。波打ち際から西へ約200m。波は東（岸）に向かって進む */
@@ -252,5 +259,23 @@ export function createSea(): Mesh {
     createWaterMaterial({ color: 0x1d4a5c, amplitude: 0.12, wavelength: 7, speed: 2.2, shore: { x: SHORE_X }, ripple: 0.5 }),
   );
   mesh.name = 'Sea';
+  return mesh;
+}
+
+/**
+ * 石が転がる地面の当たり判定の形。見た目の地面は細かすぎて物理には重いので、立つ位置の周り（一辺 28m）を
+ * 粗い格子にした形を、地面と同じ高さの関数で作る。描かない（物理の形にだけ使う）
+ */
+export function createGroundCollider(place: 'forest' | 'coast'): Mesh {
+  const size = 28;
+  const g = new PlaneGeometry(size, size, 36, 36);
+  g.rotateX(-Math.PI / 2);
+  const pos = g.getAttribute('position');
+  const height = place === 'coast' ? beachHeight : forestHeight;
+  for (let i = 0; i < pos.count; i += 1) pos.setY(i, height(pos.getX(i), pos.getZ(i)));
+  g.computeVertexNormals();
+  const mesh = new Mesh(g, groundMaterial);
+  mesh.name = `GroundCollider-${place}`;
+  mesh.visible = false;
   return mesh;
 }

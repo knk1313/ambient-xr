@@ -15,4 +15,15 @@ export const uiState = {
   rainHits: 0,
   /** 体（XR の原点）の位置（m）。スティックで歩くと変わる（MoveSystem） */
   position: [0, 0, 0] as [number, number, number],
+  /** LOD で近景と遠景に振り分けた木と茂みの数（TreeLodSystem） */
+  lod: { near: 0, far: 0 },
+  /** 手が水に入った回数（HandTouchSystem） */
+  waterTouches: 0,
+  /** 呼吸に合わせた風の強まり（0〜1、BreathSystem） */
+  breathGust: 0,
+  /** 小石が水面で跳ねた回数と、沈んだ回数（PebbleSystem） */
+  pebbleSkips: 0,
+  pebbleSinks: 0,
+  /** 最後に沈んだ石の位置（m） */
+  pebbleSinkAt: [0, 0, 0] as [number, number, number],
 };

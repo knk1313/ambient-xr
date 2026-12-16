@@ -3,6 +3,7 @@ import { type UserSelection, wrapHour } from '../environment/state.js';
 import type { AudioMode, SourceKind } from '../audio/engine.js';
 import { loadedRecordings } from '../audio/sample.js';
 import type { Sound } from '../environment/soundscape-params.js';
+import { PebbleSystem } from '../systems/pebbles.js';
 import { soundscape } from './audio.js';
 import { environment } from './environment.js';
 import { uiState } from './ui-state.js';
@@ -43,6 +44,8 @@ export function installDevHooks(): void {
     setAudioMode: (mode: AudioMode) => soundscape().setMode(mode),
     /** 雨・風・波・川を、モデルの音（model）と手続きで作る仮の音（local）で切り替える */
     setSource: (kind: SourceKind) => soundscape().setSourceKind(kind),
+    /** 開発中の確かめ用：i 番目の小石を、位置 at から速さ v で投げる */
+    throwPebble: (i: number, at: [number, number, number], v: [number, number, number]) => PebbleSystem.throwPebble?.(i, at, v),
     /** 音を始める（自動の確かめで、クリックの代わりに使う） */
     startAudio: () => soundscape().resume(),
   };

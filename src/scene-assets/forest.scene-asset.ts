@@ -1,10 +1,22 @@
-import { Color, IcosahedronGeometry, Mesh, Vector3 } from '@iwsdk/core';
+import { type BufferGeometry, Color, IcosahedronGeometry, Mesh, Vector3 } from '@iwsdk/core';
 import { makeRandom } from '../lib/random.js';
 import { at, displace, jitter, mergeParts, namedMesh, type Part } from './lib/mesh-kit.js';
 import { fbm3 } from './lib/noise.js';
 import { bentPath, coniferTier, leafCards, leafClump, needleFringe, tube } from './lib/plant-kit.js';
 
 const BARK = 0x5a4636;
+
+/**
+ * 遠景（LOD）のための印を付けた部品。nearOnly は近くでだけ描く細かな部品（葉の板、枝先の房、根）、
+ * farGeometry は遠くで代わりに使う粗い形。近景と遠景は同じ乱数の流れで作り、形と位置がずれないようにする
+ */
+type LodPart = Part & { nearOnly?: boolean; farGeometry?: BufferGeometry };
+
+/** far なら、近くでだけ描く部品を外し、粗い形に替える */
+function forDistance(parts: LodPart[], far: boolean): Part[] {
+  if (!far) return parts;
+  return parts.filter((p) => !p.nearOnly).map((p) => (p.farGeometry ? { ...p, geometry: p.farGeometry } : p));
+}
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const tmp = new Color();
 
@@ -35,11 +47,14 @@ function roots(count: number, reach: number, r: number, rand: () => number): Par
   });
 }
 
-/** 樹皮は、根元ほど苔で緑がかり、暗くする */
+/** 樹皮は、根元ほど苔で緑がかり、暗くする。葉の茂りの中も暗くする */
 function barkTint(p: Vector3, _n: Vector3, c: Color): void {
   const moss = clamp01(1 - p.y / 0.9) * 0.45;
   c.lerp(tmp.setHex(0x3c4a2a), moss);
   c.multiplyScalar(0.75 + 0.25 * clamp01(p.y / 1.5));
+  // 葉の茂りの中に入る幹と枝は、光がさえぎられて暗い（形を作るときに頂点の色へ焼く陰り）
+  const inCanopy = clamp01((p.y - 1.4) / 1.4);
+  c.multiplyScalar(1 - 0.45 * inCanopy * inCanopy * (3 - 2 * inCanopy));
 }
 
 /** 葉の色。内側と下側を暗く（日の当たらない奥）、外側と上側を明るく黄みに寄せる */
@@ -56,9 +71,12 @@ function foliageTint(center: Vector3, size: number, base: number, light: number,
 }
 
 /** 針葉樹。根元が原点で、高さ約5.6m。垂れた枝の段を、下ほど大きく10段重ねる */
-export function createPineTree(): Mesh {
+export function createPineTree(far = false): Mesh {
   const rand = makeRandom(11);
-  const parts: Part[] = [trunk(5.4, 0.17, 0.03, new Vector3(0.05, 0, -0.04), rand), ...roots(4, 0.55, 0.09, rand)];
+  const parts: LodPart[] = [
+    trunk(5.4, 0.17, 0.03, new Vector3(0.05, 0, -0.04), rand),
+    ...roots(4, 0.55, 0.09, rand).map((r) => ({ ...r, nearOnly: true })),
+  ];
   const tiers = 10;
   const crown = new Vector3(0, 3.2, 0);
   for (let i = 0; i < tiers; i += 1) {
@@ -69,6 +87,7 @@ export function createPineTree(): Mesh {
     // 段の縁の枝先の房。下の大きな段ほど多く、長くする
     parts.push({
       geometry: needleFringe(top - height, radius, Math.round(10 + radius * 11), 0.22 + radius * 0.14, rand),
+      nearOnly: true,
       color: 0x2c4a2b,
       detail: 'foliage',
       uv: 'box',
@@ -77,15 +96,14 @@ export function createPineTree(): Mesh {
       shade: 0.1,
       tint: foliageTint(crown, 2.4, 0x2c4a2b, 0x5a7a3c, 0x16261a),
     });
+    const points = Math.max(6, Math.round(11 - t * 5));
+    const rotation = rand() * Math.PI;
     parts.push({
-      geometry: coniferTier({
-        top,
-        height,
-        radius,
-        points: Math.max(6, Math.round(11 - t * 5)),
-        rotation: rand() * Math.PI,
-        rand,
-      }),
+      geometry: coniferTier({ top, height, radius, points, rotation, rand }),
+      // 遠景では、枝の先の数を減らした段にする（乱数は別にし、近景の流れを変えない）
+      farGeometry: far
+        ? coniferTier({ top, height, radius, points: Math.max(5, Math.round(points * 0.6)), rotation, rand: makeRandom(400 + i) })
+        : undefined,
       color: 0x2c4a2b,
       detail: 'foliage',
       uv: 'box',
@@ -103,13 +121,16 @@ export function createPineTree(): Mesh {
     uv: 'box',
     uvScale: 0.55,
   });
-  return namedMesh('PineTree', mergeParts(parts));
+  return namedMesh(far ? 'PineTreeFar' : 'PineTree', mergeParts(forDistance(parts, far)));
 }
 
 /** 広葉樹。根元が原点で、高さ約5.4m。幹が2.2mで太い枝に分かれ、その先に葉のかたまりが付く */
-export function createBroadleafTree(): Mesh {
+export function createBroadleafTree(far = false): Mesh {
   const rand = makeRandom(23);
-  const parts: Part[] = [trunk(2.5, 0.22, 0.13, new Vector3(-0.08, 0, 0.05), rand), ...roots(5, 0.75, 0.12, rand)];
+  const parts: LodPart[] = [
+    trunk(2.5, 0.22, 0.13, new Vector3(-0.08, 0, 0.05), rand),
+    ...roots(5, 0.75, 0.12, rand).map((r) => ({ ...r, nearOnly: true })),
+  ];
   const fork = new Vector3(-0.08, 2.3, 0.05);
   const crown = new Vector3(0, 3.9, 0);
   // 葉のかたまりの中心。外側の殻に大きめを、内側に小さめを置き、隙間を埋める
@@ -127,6 +148,8 @@ export function createBroadleafTree(): Mesh {
   clumps.forEach(({ c, r }, i) => {
     parts.push({
       geometry: leafClump(r, r > 0.9 ? 3 : 2, rand, 100 + i),
+      // 遠景では、細かさを1段落とした葉のかたまりにする（乱数は別にし、近景の流れを変えない）
+      farGeometry: far ? leafClump(r, r > 0.9 ? 2 : 1, makeRandom(300 + i), 100 + i) : undefined,
       matrix: at(c.x, c.y, c.z, 1, 0.85, 1),
       color: 0x3f6a2e,
       detail: 'foliage',
@@ -139,6 +162,7 @@ export function createBroadleafTree(): Mesh {
     // かたまりの表面の葉の板。大きいかたまりほど多くする
     parts.push({
       geometry: leafCards(r, Math.round(115 * r * r), 0.21, rand),
+      nearOnly: true,
       matrix: at(c.x, c.y, c.z, 1, 0.85, 1),
       color: 0x3f6a2e,
       detail: 'foliage',
@@ -156,11 +180,11 @@ export function createBroadleafTree(): Mesh {
     const path = bentPath(from, target, 5, -0.25, rand, 0.12);
     parts.push({ geometry: tube(path, [0.11, 0.09, 0.075, 0.06, 0.045, 0.03], 6, 1), color: BARK, detail: 'bark', uv: 'own', uvScale: 0.9, tint: barkTint });
   }
-  return namedMesh('BroadleafTree', mergeParts(parts));
+  return namedMesh(far ? 'BroadleafTreeFar' : 'BroadleafTree', mergeParts(forDistance(parts, far)));
 }
 
 /** 低い茂み。根元が原点で、高さ約0.9m。虫の音源を置く目印にもなる */
-export function createBush(): Mesh {
+export function createBush(far = false): Mesh {
   const rand = makeRandom(41);
   const center = new Vector3(0, 0.35, 0);
   const clumps: [number, number, number, number][] = [
@@ -171,8 +195,9 @@ export function createBush(): Mesh {
     [-0.2, 0.28, 0.42, 0.33],
     [0.25, 0.62, -0.1, 0.32],
   ];
-  const parts: Part[] = clumps.map(([x, y, z, r], i) => ({
+  const parts: LodPart[] = clumps.map(([x, y, z, r], i) => ({
     geometry: leafClump(r, 2, rand, 200 + i),
+    farGeometry: far ? leafClump(r, 1, makeRandom(500 + i), 200 + i) : undefined,
     matrix: at(x, y, z, 1, 0.8, 1),
     color: 0x3b6331,
     detail: 'foliage' as const,
@@ -183,9 +208,9 @@ export function createBush(): Mesh {
   }));
   // かたまりの表面の葉の板
   clumps.forEach(([x, y, z, r]) => {
-    parts.push({ ...parts[0], geometry: leafCards(r, Math.round(160 * r * r), 0.09, rand), matrix: at(x, y, z, 1, 0.8, 1) });
+    parts.push({ ...parts[0], geometry: leafCards(r, Math.round(160 * r * r), 0.09, rand), matrix: at(x, y, z, 1, 0.8, 1), nearOnly: true });
   });
-  return namedMesh('Bush', mergeParts(parts));
+  return namedMesh(far ? 'BushFar' : 'Bush', mergeParts(forDistance(parts, far)));
 }
 
 /** 岩。底が地面に少し埋まるよう、原点より 0.15m 下まである。幅約2m、高さ約1m。上を向いた面に苔が付く */
@@ -240,4 +265,37 @@ export function createRock(): Mesh {
       },
     ]),
   );
+}
+
+/** 拾って投げる小石の大きさ（m） */
+export const PEBBLE = { radius: 0.032, flatten: 0.62 } as const;
+
+/**
+ * 拾って投げる小石。平たく丸い川原の石で、中心が原点。seed ごとに少しずつ形と色が違う。
+ * 当たり判定は、この形を包む凸包にする（PebbleSystem）
+ */
+export function createPebble(seed: number): Mesh {
+  const rand = makeRandom(seed);
+  const g = new IcosahedronGeometry(1, 3);
+  displace(g, 0.12, 1.6, seed + 3);
+  jitter(g, rand, 0.01);
+  const shade = 0.75 + rand() * 0.5;
+  const mesh = namedMesh(
+    'Pebble',
+    mergeParts([
+      {
+        geometry: g,
+        matrix: at(0, 0, 0, PEBBLE.radius * (1 + rand() * 0.2), PEBBLE.radius * PEBBLE.flatten, PEBBLE.radius * (0.85 + rand() * 0.2)),
+        color: rand() < 0.5 ? 0x8a8a84 : 0x6f6a62,
+        detail: 'rock',
+        uv: 'box',
+        uvScale: 0.05,
+        shade: 0.2,
+        tint: (p, _n, c) => {
+          c.multiplyScalar(shade * (0.9 + 0.2 * fbm3(p.x * 60, p.y * 60, p.z * 60, 2, seed)));
+        },
+      },
+    ]),
+  );
+  return mesh;
 }

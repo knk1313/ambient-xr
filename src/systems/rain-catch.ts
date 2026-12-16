@@ -15,6 +15,7 @@ import {
 import type { ImpactVoice } from '../audio/impact.js';
 import { hitsThisFrame, RAIN_CATCH } from '../interaction/rain-catch.js';
 import { soundscape } from '../runtime/audio.js';
+import { sprayRequests } from '../runtime/effects.js';
 import { latestScene } from '../runtime/environment.js';
 import { uiState } from '../runtime/ui-state.js';
 import { pulse } from './haptics.js';
@@ -145,6 +146,7 @@ export class RainCatchSystem extends createSystem({}) {
       this.player.gripSpaces[side].getWorldPosition(this.hands[h]);
       if (amount > 0) this.catchRain(side, h, amount, delta);
     });
+    this.serveSprayRequests();
     this.moveDrops(delta);
     this.growCrowns(delta);
   }
@@ -192,21 +194,7 @@ export class RainCatchSystem extends createSystem({}) {
     this.crownPos.set([x, y + 0.002, z], c * 3);
     this.crownAge[c] = 0;
 
-    const count = Math.round(rand(RAIN_CATCH.dropletsPerHit));
-    const { side, up } = RAIN_CATCH.dropletSpeed;
-    for (let n = 0; n < count; n += 1) {
-      const j = this.take();
-      const a = Math.random() * Math.PI * 2;
-      // 小さい粒ほど速く飛ぶ
-      const t = Math.random();
-      const s = side.min + (side.max - side.min) * t;
-      const r = RAIN_CATCH.dropletRadius.max - (RAIN_CATCH.dropletRadius.max - RAIN_CATCH.dropletRadius.min) * t;
-      this.pos.set([x + Math.cos(a) * 0.004, y + 0.003, z + Math.sin(a) * 0.004], j * 3);
-      this.vel.set([Math.cos(a) * s, rand(up) * (0.7 + 0.3 * (1 - t)), Math.sin(a) * s], j * 3);
-      this.kind[j] = Kind.Spray;
-      this.radius[j] = r;
-      this.life[j] = this.span[j] = rand(RAIN_CATCH.dropletLifeSeconds);
-    }
+    this.spray(x, y, z, Math.round(rand(RAIN_CATCH.dropletsPerHit)), 1);
 
     const bead = RAIN_CATCH.bead;
     if (Math.random() < bead.chance) {
@@ -226,6 +214,38 @@ export class RainCatchSystem extends createSystem({}) {
     const source = this.input.xr.getPrimaryInputSource(sideName);
     if (source != null) pulse(source, RAIN_CATCH.haptic.intensity, RAIN_CATCH.haptic.ms);
     uiState.rainHits += 1;
+  }
+
+  /** (x, y, z) から、count 粒のしぶきを周りへ飛ばす。power は飛ぶ速さの倍率。小さい粒ほど速く遠くへ飛ぶ */
+  private spray(x: number, y: number, z: number, count: number, power: number): void {
+    const { side, up } = RAIN_CATCH.dropletSpeed;
+    for (let n = 0; n < count; n += 1) {
+      const j = this.take();
+      const a = Math.random() * Math.PI * 2;
+      const t = Math.random();
+      const s = (side.min + (side.max - side.min) * t) * power;
+      const r = RAIN_CATCH.dropletRadius.max - (RAIN_CATCH.dropletRadius.max - RAIN_CATCH.dropletRadius.min) * t;
+      const o = j * 3;
+      this.pos[o] = x + Math.cos(a) * 0.004;
+      this.pos[o + 1] = y + 0.003;
+      this.pos[o + 2] = z + Math.sin(a) * 0.004;
+      this.vel[o] = Math.cos(a) * s;
+      this.vel[o + 1] = rand(up) * (0.7 + 0.3 * (1 - t)) * power;
+      this.vel[o + 2] = Math.sin(a) * s;
+      this.kind[j] = Kind.Spray;
+      this.radius[j] = r;
+      this.life[j] = this.span[j] = rand(RAIN_CATCH.dropletLifeSeconds);
+    }
+  }
+
+  /** ほかの操作（手で水に触れる、石が水に落ちる、濡れた草をなでる）から頼まれたしぶきを飛ばす */
+  private serveSprayRequests(): void {
+    const q = sprayRequests;
+    for (let r = 0; r < q.count; r += 1) {
+      const o = r * 5;
+      this.spray(q.data[o], q.data[o + 1], q.data[o + 2], Math.round(q.data[o + 3]), q.data[o + 4]);
+    }
+    q.count = 0;
   }
 
   /** 手ごとの音の経路。最初に雨が手に当たったときに作る */

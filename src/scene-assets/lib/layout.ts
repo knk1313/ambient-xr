@@ -37,3 +37,12 @@ export function beachHeight(x: number, z: number): number {
 
 /** 波打ち際の x（m）。砂浜の高さが海面と同じになる位置 */
 export const SHORE_X = SEA_LEVEL / 0.045;
+
+/**
+ * (x, z) の水面の高さ（m）。森の小川か、海辺の海の上でなければ null。
+ * 手を水に入れる操作、石が水に落ちたときの判定、雨の輪が使う
+ */
+export function waterSurface(place: 'forest' | 'coast', x: number, z: number): number | null {
+  if (place === 'coast') return x < SHORE_X ? SEA_LEVEL : null;
+  return Math.abs(z - streamZ(x)) < STREAM.width / 2 - 0.1 ? STREAM.waterY : null;
+}

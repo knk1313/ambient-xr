@@ -1,5 +1,6 @@
 import { createSystem } from '@iwsdk/core';
 import { soundscape } from '../runtime/audio.js';
+import { breath } from '../runtime/breath.js';
 import { environment } from '../runtime/environment.js';
 import { readHeadPose } from './head.js';
 
@@ -48,6 +49,12 @@ export class SoundscapeSystem extends createSystem({}) {
     this.sinceVolume += delta;
     if (this.sinceVolume < VOLUME_REFRESH_SECONDS) return;
     this.sinceVolume = 0;
-    this.engine.setVolumes(environment.soundscapeParams());
+    const params = environment.soundscapeParams();
+    // 呼吸に合わせて両手を上げると、風と波の音も強まる（BreathSystem）
+    if (breath.gust > 0.01) {
+      params.wind = Math.min(1, params.wind + breath.gust * 0.5);
+      if (params.waves > 0) params.waves = Math.min(1, params.waves + breath.gust * 0.3);
+    }
+    this.engine.setVolumes(params);
   }
 }
