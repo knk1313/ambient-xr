@@ -1,14 +1,14 @@
 /**
  * 体験の中で1つだけ使う環境のコントローラー。風景（#8）、音（#11）、操作の UI（#12）が共有する。
  *
- * 雨の強さのゆらぎは、起動のたびに違うシードで変える。
+ * 最初は雨の海辺から始める。雨の強さのゆらぎは、起動のたびに違うシードで変える。
  */
 
 import { EnvironmentController } from '../environment/controller.js';
 import type { SceneParams } from '../environment/scene-params.js';
 
 export const environment = new EnvironmentController(
-  { place: 'forest', weather: 'clear' },
+  { place: 'coast', weather: 'rain' },
   Math.floor(Math.random() * 2 ** 31),
 );
 

@@ -13,14 +13,14 @@ const SCENES: Record<Place, string> = {
  * 選んだ場所のシーンを読み込む（Issue #9、#10）。
  *
  * いつ読み込むか、失敗したらどうするかは PlaceLoader が決める。最初に読み込まれるのは
- * iwsdk.config.json の森のシーン
+ * iwsdk.config.json のシーンで、environment の最初の場所（海辺）とそろえておく
  */
 export class PlaceSystem extends createSystem({}) {
   private loader!: PlaceLoader;
 
   init(): void {
     this.loader = new PlaceLoader(
-      'forest',
+      environment.selection.place,
       environment,
       (place) => this.world.loadLevel(SCENES[place]),
       (place, error) => console.error(`[ambient] ${place} のシーンを読み込めなかった`, error),
