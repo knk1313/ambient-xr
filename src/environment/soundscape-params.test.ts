@@ -20,13 +20,10 @@ describe('自然音のパラメーター', () => {
     }
   });
 
-  it('雨の夜の森：雨が鳴り、虫は強い雨で静かになり、鳥は鳴かない', () => {
+  it('雨の夜の森：雨と川が鳴り、波は鳴らない', () => {
     const light = toSoundscapeParams(env({ hour: 22, weather: 'rain', intensity: 0.2 }));
     const heavy = toSoundscapeParams(env({ hour: 22, weather: 'rain', intensity: 1 }));
     expect(heavy.rain).toBeGreaterThan(light.rain);
-    expect(heavy.insects).toBeLessThan(light.insects);
-    expect(heavy.insects).toBe(0);
-    expect(heavy.birds).toBe(0);
     expect(heavy.stream).toBeGreaterThan(0);
     expect(heavy.waves).toBe(0);
   });
@@ -37,13 +34,6 @@ describe('自然音のパラメーター', () => {
     expect(params.wind).toBeGreaterThan(0);
     expect(params.rain).toBe(0);
     expect(params.stream).toBe(0);
-  });
-
-  it('晴れた朝の森では鳥がよく鳴き、昼より多い', () => {
-    const dawn = toSoundscapeParams(env({ hour: 6.5 }));
-    const noon = toSoundscapeParams(env({ hour: 12 }));
-    expect(dawn.birds).toBeCloseTo(1);
-    expect(dawn.birds).toBeGreaterThan(noon.birds);
   });
 
   it('波は海辺だけ、川は森だけで鳴る', () => {

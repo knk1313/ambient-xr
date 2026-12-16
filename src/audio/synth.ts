@@ -1,8 +1,7 @@
 /**
  * 録音やモデルの音が届くまで使う、手続きで作る仮の自然音（Issue #11）。
  *
- * 雨・風・波・川はノイズにフィルターと揺らぎを掛けて作る。虫は高い音をパルスで鳴らし、鳥は短いさえずりを
- * ランダムな間隔で鳴らす。どれも #7 の録音、#15 の API の音に差し替える前提の、つなぎである
+ * 雨・風・波・川はノイズにフィルターと揺らぎを掛けて作る。モデルの音を生成できないときの代わりである
  */
 
 import type { Sound } from '../environment/soundscape-params.js';
@@ -59,47 +58,6 @@ const GENERATORS: Record<Sound, Generator> = {
     track(wobble(ctx, out.gain, 0.8, 0.1, 2.5 + rand(), rand));
   },
 
-  // コオロギのような声。高い音を速いパルスで刻み、さらに遅い周期で鳴いては休む
-  insects(ctx, out, rand, track) {
-    const carrier = ctx.createOscillator();
-    carrier.frequency.value = 4300 + rand() * 600;
-    carrier.start();
-    track(carrier);
-    const pulse = ctx.createGain();
-    const gate = ctx.createGain();
-    carrier.connect(pulse).connect(gate).connect(out);
-    track(wobble(ctx, pulse.gain, 0.5, 0.5, 28 + rand() * 8, rand));
-    track(wobble(ctx, gate.gain, 0.5, 0.5, 0.8 + rand() * 0.6, rand));
-    out.gain.value = 0.3;
-  },
-
-  // 短いさえずりを、ランダムな間隔で鳴らし続ける。止めるまで次のさえずりを予約する
-  birds(ctx, out, rand) {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const chirp = () => {
-      const t0 = ctx.currentTime + 0.02;
-      const notes = 2 + Math.floor(rand() * 4);
-      const base = 2600 + rand() * 1800;
-      for (let n = 0; n < notes; n += 1) {
-        const t = t0 + n * (0.09 + rand() * 0.06);
-        const osc = ctx.createOscillator();
-        const env = ctx.createGain();
-        osc.frequency.setValueAtTime(base * (0.9 + rand() * 0.3), t);
-        osc.frequency.exponentialRampToValueAtTime(base * (1.2 + rand() * 0.4), t + 0.07);
-        env.gain.setValueAtTime(0, t);
-        env.gain.linearRampToValueAtTime(0.5, t + 0.01);
-        env.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-        osc.connect(env).connect(out);
-        osc.start(t);
-        osc.stop(t + 0.1);
-      }
-      timer = setTimeout(chirp, 1200 + rand() * 4000);
-    };
-    timer = setTimeout(chirp, rand() * 3000);
-    return () => {
-      if (timer != null) clearTimeout(timer);
-    };
-  },
 };
 
 /** 音の種類ごとに、仮の音源を1つ作る。seed を点ごとに変えると、点ごとに少し違う音になる */

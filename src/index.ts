@@ -2,7 +2,9 @@ import { World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
 import { AtmosphereSystem } from './systems/atmosphere.js';
 import { CelestialSystem } from './systems/celestial.js';
+import { CloudSystem } from './systems/clouds.js';
 import { HintSystem } from './systems/hint.js';
+import { MoveSystem } from './systems/move.js';
 import { PlaceSystem } from './systems/place.js';
 import { RainCatchSystem } from './systems/rain-catch.js';
 import { RainSystem } from './systems/rain.js';
@@ -17,10 +19,12 @@ World.create(
 ).then(async (world) => {
   world.registerSystem(AtmosphereSystem);
   world.registerSystem(CelestialSystem);
+  world.registerSystem(CloudSystem);
   world.registerSystem(RainSystem);
   world.registerSystem(RainCatchSystem);
   world.registerSystem(PlaceSystem);
   world.registerSystem(WaterSystem);
+  world.registerSystem(MoveSystem);
   world.registerSystem(SkyGrabSystem);
   world.registerSystem(SelectorSystem);
   world.registerSystem(SoundscapeSystem);

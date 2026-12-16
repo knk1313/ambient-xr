@@ -2,7 +2,7 @@ import { Color, IcosahedronGeometry, Mesh, Vector3 } from '@iwsdk/core';
 import { makeRandom } from '../lib/random.js';
 import { at, displace, jitter, mergeParts, namedMesh, type Part } from './lib/mesh-kit.js';
 import { fbm3 } from './lib/noise.js';
-import { bentPath, coniferTier, leafClump, tube } from './lib/plant-kit.js';
+import { bentPath, coniferTier, leafCards, leafClump, needleFringe, tube } from './lib/plant-kit.js';
 
 const BARK = 0x5a4636;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -64,11 +64,24 @@ export function createPineTree(): Mesh {
   for (let i = 0; i < tiers; i += 1) {
     const t = i / (tiers - 1);
     const top = 1.55 + t * 4.0;
+    const height = 0.85 - t * 0.35;
+    const radius = (2.0 - t * 1.65) * (0.92 + rand() * 0.16);
+    // 段の縁の枝先の房。下の大きな段ほど多く、長くする
+    parts.push({
+      geometry: needleFringe(top - height, radius, Math.round(10 + radius * 11), 0.22 + radius * 0.14, rand),
+      color: 0x2c4a2b,
+      detail: 'foliage',
+      uv: 'box',
+      uvScale: 0.55,
+      radial: { center: new Vector3(0, top - 0.6, 0), amount: 0.3 },
+      shade: 0.1,
+      tint: foliageTint(crown, 2.4, 0x2c4a2b, 0x5a7a3c, 0x16261a),
+    });
     parts.push({
       geometry: coniferTier({
         top,
-        height: 0.85 - t * 0.35,
-        radius: (2.0 - t * 1.65) * (0.92 + rand() * 0.16),
+        height,
+        radius,
         points: Math.max(6, Math.round(11 - t * 5)),
         rotation: rand() * Math.PI,
         rand,
@@ -123,6 +136,18 @@ export function createBroadleafTree(): Mesh {
       shade: 0.1,
       tint: foliageTint(crown, 2.3, 0x3f6a2e, 0x7a9a45, 0x1c3016),
     });
+    // かたまりの表面の葉の板。大きいかたまりほど多くする
+    parts.push({
+      geometry: leafCards(r, Math.round(115 * r * r), 0.21, rand),
+      matrix: at(c.x, c.y, c.z, 1, 0.85, 1),
+      color: 0x3f6a2e,
+      detail: 'foliage',
+      uv: 'box',
+      uvScale: 0.7,
+      radial: { center: crown, amount: 0.55 },
+      shade: 0.1,
+      tint: foliageTint(crown, 2.3, 0x3f6a2e, 0x7a9a45, 0x1c3016),
+    });
   });
   // 太い枝：幹の分かれ目から、外側のかたまりへ伸ばす
   for (let i = 0; i < shell; i += 2) {
@@ -156,6 +181,10 @@ export function createBush(): Mesh {
     radial: { center, amount: 0.6 },
     tint: foliageTint(center, 0.8, 0x3b6331, 0x6d8f42, 0x1a2c15),
   }));
+  // かたまりの表面の葉の板
+  clumps.forEach(([x, y, z, r]) => {
+    parts.push({ ...parts[0], geometry: leafCards(r, Math.round(160 * r * r), 0.09, rand), matrix: at(x, y, z, 1, 0.8, 1) });
+  });
   return namedMesh('Bush', mergeParts(parts));
 }
 
@@ -165,9 +194,27 @@ export function createRock(): Mesh {
   const g = new IcosahedronGeometry(1, 7);
   displace(g, 0.22, 1.1, 61);
   displace(g, 0.06, 4.5, 67);
-  jitter(g, rand, 0.008);
-  // 底を平らにして、地面に座らせる
   const pos = g.getAttribute('position');
+  // 割れた面：いくつかの向きの平面で削り、角ばった面と稜線を作る
+  const v = new Vector3();
+  const cuts: [Vector3, number][] = [];
+  for (let k = 0; k < 9; k += 1) {
+    const dir = new Vector3(rand() * 2 - 1, rand() * 1.4 - 0.3, rand() * 2 - 1).normalize();
+    cuts.push([dir, 0.72 + rand() * 0.2]);
+  }
+  for (let i = 0; i < pos.count; i += 1) {
+    v.fromBufferAttribute(pos, i);
+    for (const [dir, d] of cuts) {
+      const over = v.dot(dir) - d;
+      if (over > 0) v.addScaledVector(dir, -over * 0.92);
+    }
+    // 横に走る地層の段。高さごとに少しだけ引っ込める
+    const band = Math.sin(v.y * 15 + fbm3(v.x * 2, 0, v.z * 2, 2, 89) * 4);
+    v.multiplyScalar(1 - Math.max(0, band - 0.6) * 0.03);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  jitter(g, rand, 0.006);
+  // 底を平らにして、地面に座らせる
   for (let i = 0; i < pos.count; i += 1) if (pos.getY(i) < -0.9) pos.setY(i, -0.9 + (pos.getY(i) + 0.9) * 0.15);
   return namedMesh(
     'Rock',
@@ -183,6 +230,10 @@ export function createRock(): Mesh {
         tint: (p, n, c) => {
           const moss = clamp01((n.y - 0.55) * 3) * clamp01(fbm3(p.x * 1.5, p.y * 1.5, p.z * 1.5, 3, 71) * 2.2 - 0.6);
           c.lerp(tmp.setHex(0x55642f), moss * 0.8);
+          // 地層に沿った色の筋と、鉄さびのような茶色のしみ
+          const streak = fbm3(p.x * 0.8, p.y * 9, p.z * 0.8, 3, 97);
+          c.multiplyScalar(0.85 + streak * 0.3);
+          c.lerp(tmp.setHex(0x7a6048), clamp01(fbm3(p.x * 2.5, p.y * 2.5, p.z * 2.5, 2, 101) * 2.4 - 1.35) * 0.5);
           // 地面に近いところは土で汚れて暗い
           c.multiplyScalar(0.62 + 0.38 * clamp01((p.y + 0.1) / 0.5));
         },

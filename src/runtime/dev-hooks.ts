@@ -37,7 +37,7 @@ export function installDevHooks(): void {
       activeVoices: soundscape().activeVoices,
       ...soundscape().levels(),
     }),
-    /** 1つの音だけを鳴らす（例：'birds'）。null ですべてに戻す */
+    /** 1つの音だけを鳴らす（例：'rain'）。null ですべてに戻す */
     solo: (sound: Sound | null) => soundscape().solo(sound),
     /** 空間に置いて鳴らすか（spatial）、ステレオで鳴らすか（stereo）を切り替える */
     setAudioMode: (mode: AudioMode) => soundscape().setMode(mode),
