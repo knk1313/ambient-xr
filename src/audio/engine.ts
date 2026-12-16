@@ -1,20 +1,43 @@
 /**
  * 自然音を空間に置いて鳴らす（Issue #11）。
  *
- * 音を鳴らす点（emitters.ts）ごとに、音源（synth.ts）→ 音量 → PannerNode（HRTF）とつなぐ。
+ * 音を鳴らす点（emitters.ts）ごとに、音源 → 音量 → PannerNode（HRTF）とつなぐ。
+ * 音源は、API で生成した音（stream.ts）、録音（sample.ts）、手続きで作る仮の音（synth.ts）のどれかで、
+ * API の音と仮の音（local）は、操作で切り替えられる。
  * 聞き手の位置と向きは、毎フレーム頭に合わせる（SoundscapeSystem）。
  * 比べるために、空間に置かずにステレオで鳴らす経路も並べて持ち、切り替える
  */
 
 import type { Sound, SoundscapeParams } from '../environment/soundscape-params.js';
-import { EAR_HEIGHT, GAIN_SMOOTHING, MAX_DISTANCE, MODE_FADE, RECORDINGS, SOUND_TUNING } from './config.js';
+import { resolveAudioApi } from './api-url.js';
+import {
+  DEFAULT_AUDIO_API,
+  EAR_HEIGHT,
+  GAIN_SMOOTHING,
+  MAX_DISTANCE,
+  MODE_FADE,
+  MODEL_SOUNDS,
+  RECORDINGS,
+  SOUND_TUNING,
+} from './config.js';
 import { type Emitter, EMITTERS, emitterCount } from './emitters.js';
 import { createSampleSource } from './sample.js';
 import type { SoundSource } from './source.js';
+import { createStreamSource, ModelStream, type StreamState } from './stream.js';
 import { createProceduralSource } from './synth.js';
 import { nextRouting, type RoutingState } from './voice-routing.js';
 
 export type AudioMode = 'spatial' | 'stereo';
+
+/** 雨・風・波・川の音の出どころ。model は API で生成した音、local は手続きで作る仮の音 */
+export type SourceKind = 'model' | 'local';
+
+/** API の音の、音ごとの状態（開発中の確かめ用） */
+export interface StreamStatus {
+  state: StreamState;
+  bufferedSeconds: number;
+  underruns: number;
+}
 
 /** 原点（利用者の立つ位置）で聞いたときの、距離による音量の下がり方。ステレオの経路にも同じ下がり方を掛ける */
 function attenuationAtOrigin(emitter: Emitter): number {
@@ -26,6 +49,9 @@ function attenuationAtOrigin(emitter: Emitter): number {
 /** 1つの点の音の経路。鳴っていない間は、HRTF とステレオの経路から外す */
 interface Voice extends RoutingState {
   sound: Sound;
+  /** 同じ音の点の中での番号。API の音のチャネルの番号に使う */
+  index: number;
+  seed: number;
   gain: GainNode;
   panner: PannerNode;
   distance: GainNode;
@@ -45,6 +71,10 @@ export class SoundscapeEngine {
   /** 1つの音だけを鳴らすとき、その音。null ならすべて鳴らす（開発中に音を聞き分けるため） */
   private soloSound: Sound | null = null;
   private lastParams: SoundscapeParams | null = null;
+  /** API の場所。null なら API を使わない */
+  readonly apiUrl = resolveAudioApi(location.search, import.meta.env.VITE_NATURE_AUDIO_URL, DEFAULT_AUDIO_API);
+  private sourceKindValue: SourceKind = this.apiUrl != null ? 'model' : 'local';
+  private readonly streams = new Map<Sound, ModelStream>();
 
   constructor() {
     const ctx = this.ctx;
@@ -60,7 +90,12 @@ export class SoundscapeEngine {
     splitter.connect(this.meters[0], 0);
     splitter.connect(this.meters[1], 1);
 
-    EMITTERS.forEach((emitter, i) => this.connectEmitter(emitter, i));
+    const counts = new Map<Sound, number>();
+    EMITTERS.forEach((emitter, i) => {
+      const index = counts.get(emitter.sound) ?? 0;
+      counts.set(emitter.sound, index + 1);
+      this.connectEmitter(emitter, i, index);
+    });
   }
 
   /**
@@ -68,9 +103,10 @@ export class SoundscapeEngine {
    * ステレオの経路は、頭の向きに関係なく、点ごとに左右へ少しずつ散らすだけにする。
    * 距離による音量の下がり方だけは空間の経路とそろえ、聞き比べで差が出るのを向きだけにする
    */
-  private connectEmitter(emitter: Emitter, index: number): void {
+  private connectEmitter(emitter: Emitter, index: number, indexInSound: number): void {
     const ctx = this.ctx;
-    const source = this.createSource(emitter.sound, 1000 + index * 37);
+    const seed = 1000 + index * 37;
+    const source = this.createSource(emitter.sound, seed, indexInSound);
     const gain = new GainNode(ctx, { gain: 0 });
     source.output.connect(gain);
 
@@ -88,7 +124,7 @@ export class SoundscapeEngine {
     const stereo = new StereoPannerNode(ctx, { pan: ((index * 0.618) % 1) * 1.2 - 0.6 });
     distance.connect(stereo);
 
-    this.voices.push({ sound: emitter.sound, gain, panner, distance, stereo, connected: false, silentSince: null });
+    this.voices.push({ sound: emitter.sound, index: indexInSound, seed, gain, panner, distance, stereo, connected: false, silentSince: null });
     this.sources.push(source);
   }
 
@@ -111,12 +147,61 @@ export class SoundscapeEngine {
     return this.voices.filter((v) => v.connected).length;
   }
 
-  /** 録音があれば録音を、なければ手続きで作る仮の音を、音源にする */
-  private createSource(sound: Sound, seed: number): SoundSource {
+  /** API の音（選ばれているとき）、録音、手続きで作る仮の音の順に、使えるものを音源にする */
+  private createSource(sound: Sound, seed: number, index: number): SoundSource {
     const procedural = () => createProceduralSource(this.ctx, sound, seed);
+    if (this.sourceKindValue === 'model' && this.apiUrl != null && MODEL_SOUNDS.includes(sound)) {
+      return createStreamSource(this.ctx, this.stream(sound, this.apiUrl), index, procedural);
+    }
     const recording = RECORDINGS[sound];
     if (recording == null) return procedural();
     return createSampleSource(this.ctx, `${import.meta.env.BASE_URL}${recording}`, seed, procedural);
+  }
+
+  /** 音の API との接続を返す。1つの音につき1本だけ張る */
+  private stream(sound: Sound, apiUrl: string): ModelStream {
+    let stream = this.streams.get(sound);
+    if (stream == null) {
+      const seed = Math.floor(Math.random() * 2 ** 31);
+      stream = new ModelStream(this.ctx, apiUrl, sound, emitterCount(sound), seed, this.lastParams?.[sound] ?? 0.5);
+      this.streams.set(sound, stream);
+    }
+    return stream;
+  }
+
+  get sourceKind(): SourceKind {
+    return this.sourceKindValue;
+  }
+
+  /** API の音の、音ごとの状態 */
+  streamStatus(): Partial<Record<Sound, StreamStatus>> {
+    const status: Partial<Record<Sound, StreamStatus>> = {};
+    for (const [sound, s] of this.streams) {
+      status[sound] = { state: s.state, bufferedSeconds: s.bufferedSeconds, underruns: s.underruns };
+    }
+    return status;
+  }
+
+  /**
+   * 雨・風・波・川を、API の音（model）と手続きで作る仮の音（local）で切り替える。
+   * 音量の先の経路はそのままにし、音源だけを差し替える。音量は GAIN_SMOOTHING でなめらかに変わる
+   */
+  setSourceKind(kind: SourceKind): void {
+    if (kind === 'model' && this.apiUrl == null) {
+      console.warn('[ambient] API の場所が off なので、API の音には切り替えられない');
+      return;
+    }
+    if (kind === this.sourceKindValue) return;
+    this.sourceKindValue = kind;
+    for (const stream of this.streams.values()) stream.close();
+    this.streams.clear();
+    this.voices.forEach((voice, i) => {
+      if (!MODEL_SOUNDS.includes(voice.sound)) return;
+      this.sources[i].stop();
+      this.sources[i] = this.createSource(voice.sound, voice.seed, voice.index);
+      this.sources[i].output.connect(voice.gain);
+    });
+    if (this.lastParams) this.setVolumes(this.lastParams);
   }
 
   get mode(): AudioMode {
@@ -146,6 +231,11 @@ export class SoundscapeEngine {
       voice.connected = next.connected;
       voice.silentSince = next.silentSince;
       voice.gain.gain.setTargetAtTime(target, now, GAIN_SMOOTHING);
+    }
+    // API には天気の強さを送り、どの点でも鳴らしていない音は、次の区間を頼まない
+    for (const [sound, stream] of this.streams) {
+      stream.setIntensity(params[sound]);
+      stream.setActive(this.voices.some((v) => v.sound === sound && v.connected));
     }
   }
 
@@ -190,6 +280,7 @@ export class SoundscapeEngine {
 
   dispose(): void {
     for (const source of this.sources) source.stop();
+    for (const stream of this.streams.values()) stream.close();
     void this.ctx.close();
   }
 }

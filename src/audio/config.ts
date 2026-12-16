@@ -26,7 +26,7 @@ export const SOUND_TUNING: Record<Sound, SoundTuning> = {
 };
 
 /**
- * 録音で鳴らす音と、その録音のファイル（public/ からの場所）。ここにない音は、手続きで作る仮の音で鳴らす。
+ * 録音で鳴らす音と、その録音のファイル（public/ からの場所）。ここにない音は、API の音（MODEL_SOUNDS）か、手続きで作る仮の音で鳴らす。
  * 出典は CREDITS.md に書く（Issue #7）
  */
 export const RECORDINGS: Partial<Record<Sound, string>> = {
@@ -42,3 +42,25 @@ export const MAX_DISTANCE = 60;
 export const GAIN_SMOOTHING = 0.15;
 /** 空間とステレオを切り替えるときにかける秒数 */
 export const MODE_FADE = 0.3;
+
+/**
+ * nature-audio-gen の API で生成した音を鳴らす音（Issue #15）。API につながらないときは、手続きで作る仮の音で鳴らす
+ */
+export const MODEL_SOUNDS: readonly Sound[] = ['rain', 'wind', 'waves', 'stream'];
+
+/** API の WebSocket の場所。ページの URL の ?audio-api= か、環境変数 VITE_NATURE_AUDIO_URL で変えられる */
+export const DEFAULT_AUDIO_API = 'ws://localhost:8765';
+
+/** API から受け取る音のため方 */
+export const STREAM = {
+  /** 先に受け取っておく長さ（秒）。通信が一時的に遅れても、この長さまでは途切れない */
+  bufferSeconds: 1.5,
+  /** 鳴らし始める（足りなくなった後に再び鳴らす）までにためる長さ（秒） */
+  startSeconds: 0.5,
+  /** AudioWorklet にためられる長さ（秒） */
+  capacitySeconds: 6,
+  /** つないでから、音の形式が届くまで待つ秒数。過ぎたら仮の音にする */
+  connectTimeoutSeconds: 5,
+  /** 天気の強さを API に送り直す、最小の変化 */
+  intensityStep: 0.02,
+};
