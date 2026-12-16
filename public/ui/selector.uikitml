@@ -1,7 +1,8 @@
 <!--
   場所と天気を選ぶパネル（Issue #12）。トリガーかピンチで目の前に出し、選んだら消す。
-  文字を使わず、Lucide のアイコンだけで示す（Trees：森、Waves：海辺、Sun：晴れ、CloudRain：雨）。
+  文字を使わず、Lucide のアイコンだけで示す（Trees：森、Waves：海辺、Sun：晴れ、CloudRain：雨、LogOut：VR を終える）。
   選んでいる方のボタンは variant を primary にし、選んでいない方は tertiary にする（selector.ts が切り替える）
+  VR を終えるボタンは、選ぶボタンと押し間違えないよう、区切りの下に低く横長に置く
 -->
 <style>
   .panel-root {
@@ -29,6 +30,18 @@
     width: 64px;
     height: 64px;
   }
+
+  .exit {
+    width: 336px;
+    height: 72px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .exit-icon {
+    width: 40px;
+    height: 40px;
+  }
 </style>
 <Panel class="panel-root">
   <div class="row">
@@ -48,4 +61,8 @@
       <ButtonIcon><CloudRain class="icon"></CloudRain></ButtonIcon>
     </Button>
   </div>
+  <Divider></Divider>
+  <Button id="exit-xr" class="exit" variant="secondary">
+    <ButtonIcon><LogOut class="exit-icon"></LogOut></ButtonIcon>
+  </Button>
 </Panel>

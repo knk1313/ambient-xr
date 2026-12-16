@@ -47,6 +47,7 @@ export class SelectorSystem extends createSystem({}) {
   private panel: UIKitMLAsset | null = null;
   private entity: Entity | null = null;
   private buttons = new Map<string, ButtonLike & { getWorldPosition?(v: Vector3): Vector3 }>();
+  private exitButton: (ButtonLike & { getWorldPosition?(v: Vector3): Vector3 }) | null = null;
   private open = false;
   /** パネルを読み込む前にトリガーが押されたら true。読み込めたらすぐ開く */
   private openRequested = false;
@@ -78,6 +79,12 @@ export class SelectorSystem extends createSystem({}) {
       this.cleanupFuncs.push(() => button.removeEventListener('click', onClick));
       this.buttons.set(choice.id, button);
     }
+    // VR を終えるボタン。ブラウザーの画面に戻る（XR のセッションが終わると、update が close する）
+    const exit = panel.requireElementById('exit-xr') as unknown as ButtonLike & { getWorldPosition?(v: Vector3): Vector3 };
+    this.exitButton = exit;
+    const onExit = () => this.exitXR();
+    exit.addEventListener('click', onExit);
+    this.cleanupFuncs.push(() => exit.removeEventListener('click', onExit));
     this.cleanupFuncs.push(() => this.entity?.dispose());
     this.refreshButtons();
     if (this.openRequested) this.show();
@@ -125,6 +132,8 @@ export class SelectorSystem extends createSystem({}) {
       const p = button.getWorldPosition?.(new Vector3());
       if (p) uiState.buttons[id] = [p.x, p.y, p.z];
     }
+    const exit = this.exitButton?.getWorldPosition?.(new Vector3());
+    if (exit) uiState.buttons['exit-xr'] = [exit.x, exit.y, exit.z];
     SelectorSystem.onOpen?.();
   }
 
@@ -142,6 +151,12 @@ export class SelectorSystem extends createSystem({}) {
     environment.select(select);
     this.refreshButtons();
     this.close();
+  }
+
+  private exitXR(): void {
+    if (!this.open || this.sinceOpen < OPEN_GUARD_SECONDS) return;
+    this.close();
+    this.world.session?.end().catch(() => {});
   }
 
   /** 今の選択の方のボタンを primary にし、もう一方を tertiary にする */

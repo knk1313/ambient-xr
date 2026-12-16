@@ -1,6 +1,6 @@
 # ambient-xr
 
-VR空間の中で選んだ場所・時刻・天気に合わせて、風景と音を一緒に変える体験である。Meta Questで動かし、IWSDK（Meta Immersive Web SDK）とWebXRを使ってTypeScriptで作る。自然音は、[nature-audio-gen](https://github.com/knk1313/nature-audio-gen)のモデルをAPIサーバーにして生成する。
+VR空間の中で選んだ場所・時刻・天気に合わせて、風景と音を一緒に変える体験である。Meta Questで動かし、IWSDK（Meta Immersive Web SDK）とWebXRを使ってTypeScriptで作る。自然音は、[nature-audio-gen](https://github.com/knk1313/nature-audio-gen)のモデルをブラウザーの中で動かして生成する。
 
 開発の計画は、GitHubの[マイルストーン](https://github.com/knk1313/ambient-xr/milestones)とIssueで管理している。
 
@@ -51,7 +51,7 @@ npm run build
 
 ## 自然音のモデル
 
-雨・風・波・川は、[nature-audio-gen](https://github.com/knk1313/nature-audio-gen)のモデルで生成した音を鳴らす。モデル（ONNX）は`public/models/`にあり、Workerの中で[onnxruntime-web](https://onnxruntime.ai/docs/get-started/with-javascript/web.html)で動かすので、サーバーは要らない。モデルを学習し直したら、nature-audio-genで書き出し直す。
+雨・風・波・川は、nature-audio-genのモデルで生成した音を鳴らす。モデル（ONNX）は`public/models/`にあり、Workerの中で[onnxruntime-web](https://onnxruntime.ai/docs/get-started/with-javascript/web.html)で動かすので、サーバーは要らない。モデルを学習し直したら、nature-audio-genで書き出し直す。
 
 ```bash
 uv run python -m nature_audio_gen.export_onnx configs/serve/ambient.yaml --out ../ambient-xr/public/models
@@ -185,7 +185,7 @@ mainにpushすると、GitHub Actionsが[GitHub Pages](https://knk1313.github.io
 
 ### 場所と天気を選ぶ
 
-コントローラーのトリガーか、ハンドトラッキングのピンチ（親指と人差し指をつまむ）で、目の前にパネルが出る。空に向けて押したときは、パネルは出さず、下の「空を回す」になる。森・海辺・晴れ・雨のボタンから選ぶと、パネルは消える。何も選ばなくても約5秒で消える。体験の始まりに一度だけ、操作の案内が出る。
+コントローラーのトリガーか、ハンドトラッキングのピンチ（親指と人差し指をつまむ）で、目の前にパネルが出る。空に向けて押したときは、パネルは出さず、下の「空を回す」になる。森・海辺・晴れ・雨のボタンから選ぶと、パネルは消える。何も選ばなくても約5秒で消える。下の横長のボタンでVRを終える。体験の始まりに一度だけ、操作の案内が出る。
 
 ### 歩く・空を回す・手で触れる
 
