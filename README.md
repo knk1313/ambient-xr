@@ -42,17 +42,18 @@ npm run build
 
 画面や音の振る舞いは、管理されたブラウザーで確かめる。手順は[scripts/checks/README.md](scripts/checks/README.md)にある。
 
-## 自然音の API につなぐ
+## 自然音のモデル
 
-雨・風・波・川は、[nature-audio-gen](https://github.com/knk1313/nature-audio-gen)のモデルで生成した音を、WebSocketで受け取って鳴らす。先にnature-audio-genのリポジトリで、APIサーバーを起動しておく。
+雨・風・波・川は、[nature-audio-gen](https://github.com/knk1313/nature-audio-gen)のモデルで生成した音を鳴らす。モデル（ONNX）は`public/models/`にあり、Workerの中で[onnxruntime-web](https://onnxruntime.ai/docs/get-started/with-javascript/web.html)で動かすので、サーバーは要らない。モデルを学習し直したら、nature-audio-genで書き出し直す。
 
 ```bash
-uv run python -m nature_audio_gen.serve configs/serve/ambient.yaml
+uv run python -m nature_audio_gen.export_onnx configs/serve/ambient.yaml --out ../ambient-xr/public/models
 ```
 
-- APIの場所は`ws://localhost:8765`が既定である。ページのURLの`?audio-api=ws://...`か、環境変数`VITE_NATURE_AUDIO_URL`で変えられる。`off`にするとAPIを使わない
-- APIにつながらないとき、途中で切れたときは、手続きで作る仮の音で鳴らす
-- 開発中は、コンソールの`ambient.setSource('local')`と`ambient.setSource('model')`で、仮の音とAPIの音を切り替えられる。`ambient.audio().streams`で、音ごとの接続の状態、ためている秒数、途切れた回数を見られる
+- 計算を減らすため、1つの音につき1本だけ生成し、点ごとに遅らせて鳴らす。本数や区切りの長さは`src/audio/config.ts`の`STREAM.browser`にある
+- nature-audio-genのAPIサーバー（`uv run python -m nature_audio_gen.serve configs/serve/ambient.yaml`）から受け取ることもできる。ページのURLに`?audio-api=ws://localhost:8765`を付けるか、環境変数`VITE_NATURE_AUDIO_URL`に書く。APIからは、点の数だけ独立な音を受け取る
+- `?audio-model=off`を付けると、モデルを使わず、手続きで作る仮の音で鳴らす。生成できないとき、途中で止まったときも、仮の音で鳴らす
+- 開発中は、コンソールの`ambient.setSource('local')`と`ambient.setSource('model')`で、仮の音とモデルの音を切り替えられる。`ambient.audio().streams`で、音ごとの状態、ためている秒数、途切れた回数、生成の速さ（実時間の何倍か）を見られる
 
 ## PWA
 
@@ -62,7 +63,17 @@ Questのアプリ一覧から起動できるよう、PWAのマニフェストと
 
 ## Questの実機で開く
 
-[#2](https://github.com/knk1313/ambient-xr/issues/2)で手順を決める。
+mainにpushすると、GitHub Actionsが[GitHub Pages](https://knk1313.github.io/ambient-xr/)に公開する（`.github/workflows/pages.yml`）。Questのブラウザーでこのページを開き、「Enter XR」で入れば、Macがなくても動く。
+
+開発中の変更を実機で確かめるときは、QuestをUSBでMacにつなぎ、`adb reverse`でページを`localhost`に中継して開く。最初の1回だけ、次の準備をする。
+
+1. `brew install android-platform-tools`で、adbを入れる
+2. スマホのMeta Horizonアプリで、Questの開発者モードをオンにする
+3. QuestをUSBでつなぎ、Questの中で「USBデバッグを許可」を選ぶ。`adb devices`にQuestが出ればよい
+
+`npm run dev`を起動してから`adb reverse tcp:8081 tcp:8081`で中継を張り、Questのブラウザーで`https://localhost:8081/`を開く。証明書の警告は「詳細」から進める。ケーブルを抜き差ししたときやQuestを再起動したときは、中継を張り直す。APIサーバーの音を使うときは、`adb reverse tcp:8765 tcp:8765`も張る。
+
+モデルの音が生成できているかは、Macのブラウザーの`chrome://inspect`でQuestのページのコンソールを開き、`ambient.audio().streams`で確かめる。`speed`が1を下回ると、生成が間に合わずに途切れる。
 
 ## ディレクトリの構成
 
@@ -74,6 +85,7 @@ Questのアプリ一覧から起動できるよう、PWAのマニフェストと
 ├── CREDITS.md                    # 録音の出典
 ├── public/
 │   ├── audio/                    # 鳥と虫の録音（60秒のループ）
+│   ├── models/                   # 雨・風・波・川のモデル（nature-audio-gen から書き出した ONNX）
 │   ├── manifest.webmanifest      # PWA のマニフェスト
 │   ├── icons/                    # PWA のアイコン（scripts/generate-icons.ts で作る）
 │   ├── scenes/                   # 場所ごとのシーンの構成（forest、coast）
@@ -103,10 +115,11 @@ Questのアプリ一覧から起動できるよう、PWAのマニフェストと
     │   ├── noise.ts              # 手続きで音を作る道具（ノイズ、フィルター、揺らぎ）
     │   ├── synth.ts              # 手続きで作る仮の自然音（録音やモデルの音に差し替える）
     │   ├── sample.ts             # 録音を繰り返し鳴らす音源
-    │   ├── stream.ts             # nature-audio-gen の API から、生成した音を WebSocket で受け取る音源
+    │   ├── stream.ts             # モデルで生成した音を、Worker か API から少しずつ受け取る音源
     │   ├── stream-worklet.ts     # 受け取った音をためて鳴らす AudioWorklet
     │   ├── stream-buffer.ts      # 受け取った音のリングバッファーと、周波数の変換
-    │   ├── api-url.ts            # API の場所を決める
+    │   ├── backend.ts            # モデルの音を、ブラウザーの中と API のどちらで生成するか決める
+    │   ├── model/                # ブラウザーの中でモデル（ONNX）を動かす Worker と、雑音・FFT・区切り方
     │   ├── voice-routing.ts      # 鳴っていない点を、重い処理（HRTF）から外す判断
     │   ├── impact.ts             # 手に当たる雨粒の短い音を、手の位置から鳴らす
     │   └── engine.ts             # 音源を PannerNode（HRTF）で空間に置く。ステレオとの切り替え

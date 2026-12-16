@@ -29,8 +29,9 @@ export function installDevHooks(): void {
       running: soundscape().running,
       mode: soundscape().mode,
       recordings: [...loadedRecordings],
-      /** 雨・風・波・川の音の出どころ（model は API、local は仮の音）と、API の音の状態 */
+      /** 雨・風・波・川の音の出どころ（model はモデル、local は仮の音）、生成する場所、モデルの音の状態 */
       source: soundscape().sourceKind,
+      backend: soundscape().backend,
       streams: soundscape().streamStatus(),
       /** HRTF の処理につながっている点の数（鳴っていない点は外す） */
       activeVoices: soundscape().activeVoices,
@@ -40,7 +41,7 @@ export function installDevHooks(): void {
     solo: (sound: Sound | null) => soundscape().solo(sound),
     /** 空間に置いて鳴らすか（spatial）、ステレオで鳴らすか（stereo）を切り替える */
     setAudioMode: (mode: AudioMode) => soundscape().setMode(mode),
-    /** 雨・風・波・川を、API の音（model）と手続きで作る仮の音（local）で切り替える */
+    /** 雨・風・波・川を、モデルの音（model）と手続きで作る仮の音（local）で切り替える */
     setSource: (kind: SourceKind) => soundscape().setSourceKind(kind),
     /** 音を始める（自動の確かめで、クリックの代わりに使う） */
     startAudio: () => soundscape().resume(),

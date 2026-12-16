@@ -18,6 +18,8 @@ export default defineConfig({
     rollupOptions: { input: './index.html' },
   },
   esbuild: { target: 'esnext' },
+  // モデルを動かす Worker（src/audio/model/model-worker.ts）は onnxruntime-web を import するので、ES モジュールで出す
+  worker: { format: 'es' },
   // @drawcall/uikitml otherwise pulls a second three/@pmndrs/uikit graph
   // (three@0.185 vs app super-three@0.181). Duplicate Component classes break
   // instanceof checks → "Only pmndrs/uikit components can be added as children".
@@ -30,7 +32,7 @@ export default defineConfig({
     ],
   },
   optimizeDeps: {
-    exclude: ['@babylonjs/havok'],
+    exclude: ['@babylonjs/havok', 'onnxruntime-web'],
     include: [
       'three',
       '@pmndrs/uikit',

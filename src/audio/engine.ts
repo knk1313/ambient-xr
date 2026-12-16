@@ -2,16 +2,15 @@
  * 自然音を空間に置いて鳴らす（Issue #11）。
  *
  * 音を鳴らす点（emitters.ts）ごとに、音源 → 音量 → PannerNode（HRTF）とつなぐ。
- * 音源は、API で生成した音（stream.ts）、録音（sample.ts）、手続きで作る仮の音（synth.ts）のどれかで、
- * API の音と仮の音（local）は、操作で切り替えられる。
+ * 音源は、モデルで生成した音（stream.ts）、録音（sample.ts）、手続きで作る仮の音（synth.ts）のどれかで、
+ * モデルの音と仮の音（local）は、操作で切り替えられる。
  * 聞き手の位置と向きは、毎フレーム頭に合わせる（SoundscapeSystem）。
  * 比べるために、空間に置かずにステレオで鳴らす経路も並べて持ち、切り替える
  */
 
 import type { Sound, SoundscapeParams } from '../environment/soundscape-params.js';
-import { resolveAudioApi } from './api-url.js';
+import { type AudioBackend, resolveAudioBackend } from './backend.js';
 import {
-  DEFAULT_AUDIO_API,
   EAR_HEIGHT,
   GAIN_SMOOTHING,
   MAX_DISTANCE,
@@ -19,25 +18,35 @@ import {
   MODEL_SOUNDS,
   RECORDINGS,
   SOUND_TUNING,
+  STREAM,
 } from './config.js';
 import { type Emitter, EMITTERS, emitterCount } from './emitters.js';
 import { ImpactVoice } from './impact.js';
 import { createSampleSource } from './sample.js';
 import type { SoundSource } from './source.js';
-import { createStreamSource, ModelStream, type StreamState } from './stream.js';
+import {
+  createStreamSource,
+  ModelStream,
+  socketTransport,
+  type StreamState,
+  type TransportFactory,
+  workerTransport,
+} from './stream.js';
 import { createProceduralSource } from './synth.js';
 import { nextRouting, type RoutingState } from './voice-routing.js';
 
 export type AudioMode = 'spatial' | 'stereo';
 
-/** 雨・風・波・川の音の出どころ。model は API で生成した音、local は手続きで作る仮の音 */
+/** 雨・風・波・川の音の出どころ。model はモデルで生成した音、local は手続きで作る仮の音 */
 export type SourceKind = 'model' | 'local';
 
-/** API の音の、音ごとの状態（開発中の確かめ用） */
+/** モデルの音の、音ごとの状態（開発中の確かめ用） */
 export interface StreamStatus {
   state: StreamState;
   bufferedSeconds: number;
   underruns: number;
+  /** 生成の速さ（実時間の何倍か）。1 を下回ると途切れる */
+  speed: number | null;
 }
 
 /** 原点（利用者の立つ位置）で聞いたときの、距離による音量の下がり方。ステレオの経路にも同じ下がり方を掛ける */
@@ -72,9 +81,9 @@ export class SoundscapeEngine {
   /** 1つの音だけを鳴らすとき、その音。null ならすべて鳴らす（開発中に音を聞き分けるため） */
   private soloSound: Sound | null = null;
   private lastParams: SoundscapeParams | null = null;
-  /** API の場所。null なら API を使わない */
-  readonly apiUrl = resolveAudioApi(location.search, import.meta.env.VITE_NATURE_AUDIO_URL, DEFAULT_AUDIO_API);
-  private sourceKindValue: SourceKind = this.apiUrl != null ? 'model' : 'local';
+  /** モデルの音を生成する場所。null ならモデルを使わない */
+  readonly backend: AudioBackend | null = resolveAudioBackend(location.search, import.meta.env.VITE_NATURE_AUDIO_URL);
+  private sourceKindValue: SourceKind = this.backend != null ? 'model' : 'local';
   private readonly streams = new Map<Sound, ModelStream>();
 
   constructor() {
@@ -151,20 +160,47 @@ export class SoundscapeEngine {
   /** API の音（選ばれているとき）、録音、手続きで作る仮の音の順に、使えるものを音源にする */
   private createSource(sound: Sound, seed: number, index: number): SoundSource {
     const procedural = () => createProceduralSource(this.ctx, sound, seed);
-    if (this.sourceKindValue === 'model' && this.apiUrl != null && MODEL_SOUNDS.includes(sound)) {
-      return createStreamSource(this.ctx, this.stream(sound, this.apiUrl), index, procedural);
+    if (this.sourceKindValue === 'model' && this.backend != null && MODEL_SOUNDS.includes(sound)) {
+      return createStreamSource(this.ctx, this.stream(sound, this.backend), index, procedural);
     }
     const recording = RECORDINGS[sound];
     if (recording == null) return procedural();
     return createSampleSource(this.ctx, `${import.meta.env.BASE_URL}${recording}`, seed, procedural);
   }
 
-  /** 音の API との接続を返す。1つの音につき1本だけ張る */
-  private stream(sound: Sound, apiUrl: string): ModelStream {
+  /**
+   * 音のモデルの音を返す。1つの音につき1つだけ作る。
+   * API サーバーからは点の数だけ独立な音を受け取り、ブラウザーの中では計算を減らすため本数を絞る
+   */
+  private stream(sound: Sound, backend: AudioBackend): ModelStream {
     let stream = this.streams.get(sound);
     if (stream == null) {
       const seed = Math.floor(Math.random() * 2 ** 31);
-      stream = new ModelStream(this.ctx, apiUrl, sound, emitterCount(sound), seed, this.lastParams?.[sound] ?? 0.5);
+      const points = emitterCount(sound);
+      const intensity = this.lastParams?.[sound] ?? 0.5;
+      let factory: TransportFactory;
+      let channels: number;
+      let settings: { bufferSeconds: number; timeoutSeconds: number };
+      if (backend.kind === 'api') {
+        factory = socketTransport(backend.url);
+        channels = points;
+        settings = STREAM.api;
+      } else {
+        factory = workerTransport(new URL(`${import.meta.env.BASE_URL}models/`, location.href).href);
+        channels = Math.min(points, STREAM.browser.channels);
+        settings = STREAM.browser;
+      }
+      stream = new ModelStream(
+        this.ctx,
+        sound,
+        points,
+        channels,
+        seed,
+        intensity,
+        factory,
+        settings.bufferSeconds,
+        settings.timeoutSeconds,
+      );
       this.streams.set(sound, stream);
     }
     return stream;
@@ -174,22 +210,22 @@ export class SoundscapeEngine {
     return this.sourceKindValue;
   }
 
-  /** API の音の、音ごとの状態 */
+  /** モデルの音の、音ごとの状態 */
   streamStatus(): Partial<Record<Sound, StreamStatus>> {
     const status: Partial<Record<Sound, StreamStatus>> = {};
     for (const [sound, s] of this.streams) {
-      status[sound] = { state: s.state, bufferedSeconds: s.bufferedSeconds, underruns: s.underruns };
+      status[sound] = { state: s.state, bufferedSeconds: s.bufferedSeconds, underruns: s.underruns, speed: s.speed };
     }
     return status;
   }
 
   /**
-   * 雨・風・波・川を、API の音（model）と手続きで作る仮の音（local）で切り替える。
+   * 雨・風・波・川を、モデルの音（model）と手続きで作る仮の音（local）で切り替える。
    * 音量の先の経路はそのままにし、音源だけを差し替える。音量は GAIN_SMOOTHING でなめらかに変わる
    */
   setSourceKind(kind: SourceKind): void {
-    if (kind === 'model' && this.apiUrl == null) {
-      console.warn('[ambient] API の場所が off なので、API の音には切り替えられない');
+    if (kind === 'model' && this.backend == null) {
+      console.warn('[ambient] audio-model=off なので、モデルの音には切り替えられない');
       return;
     }
     if (kind === this.sourceKindValue) return;
@@ -233,7 +269,7 @@ export class SoundscapeEngine {
       voice.silentSince = next.silentSince;
       voice.gain.gain.setTargetAtTime(target, now, GAIN_SMOOTHING);
     }
-    // API には天気の強さを送り、どの点でも鳴らしていない音は、次の区間を頼まない
+    // モデルには天気の強さを送り、どの点でも鳴らしていない音は、次の区間を頼まない
     for (const [sound, stream] of this.streams) {
       stream.setIntensity(params[sound]);
       stream.setActive(this.voices.some((v) => v.sound === sound && v.connected));
