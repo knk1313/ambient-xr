@@ -42,6 +42,13 @@ npm run build
 
 画面や音の振る舞いは、管理されたブラウザーで確かめる。手順は[scripts/checks/README.md](scripts/checks/README.md)にある。
 
+## 描画の工夫
+
+- **地面の陰り**：木・茂み・岩の足元の陰りは、ビルドの段階で焼いてKTX2に圧縮し、`public/baked/`に置く。配置を変えたら`npm run bake`で焼き直す
+- **木の陰り**：葉の内側と、茂りの中の幹の陰りは、形を作るときに頂点の色へ焼く
+- **LOD**：木と茂みは、頭からの距離で、細かい形と粗い形に振り分ける（`src/systems/tree-lod.ts`）
+- **解像度**：URLに`?render-scale=0.9`などを付けると、XRの描く解像度を下げられる。既定は1
+
 ## 自然音のモデル
 
 雨・風・波・川は、[nature-audio-gen](https://github.com/knk1313/nature-audio-gen)のモデルで生成した音を鳴らす。モデル（ONNX）は`public/models/`にあり、Workerの中で[onnxruntime-web](https://onnxruntime.ai/docs/get-started/with-javascript/web.html)で動かすので、サーバーは要らない。モデルを学習し直したら、nature-audio-genで書き出し直す。
@@ -85,6 +92,8 @@ mainにpushすると、GitHub Actionsが[GitHub Pages](https://knk1313.github.io
 ├── CREDITS.md                    # 録音の出典
 ├── public/
 │   ├── models/                   # 雨・風・波・川のモデル（nature-audio-gen から書き出した ONNX）
+│   ├── baked/                    # ビルドの段階で焼いた地面の陰り（KTX2、npm run bake で作る）
+│   ├── basis/                    # KTX2 を GPU の圧縮形式に変換する Basis の変換器
 │   ├── manifest.webmanifest      # PWA のマニフェスト
 │   ├── icons/                    # PWA のアイコン（scripts/generate-icons.ts で作る）
 │   ├── scenes/                   # 場所ごとのシーンの構成（forest、coast）
@@ -93,6 +102,7 @@ mainにpushすると、GitHub Actionsが[GitHub Pages](https://knk1313.github.io
 ├── scripts/
 │   ├── checks/                   # 管理されたブラウザーで動作を確かめるスクリプト（README あり）
 │   ├── generate-scenes.ts        # 森と海辺の木・茂み・岩の初期配置を作る
+│   ├── bake-ground-ao.ts         # 地面の陰りを焼き、KTX2 に書き出す（npm run bake）
 │   └── generate-icons.ts         # PWA のアイコンを作る
 └── src/
     ├── index.ts                  # World.create() と、システムの登録
@@ -125,6 +135,10 @@ mainにpushすると、GitHub Actionsが[GitHub Pages](https://knk1313.github.io
     ├── interaction/              # 手で触れる操作の計算（純粋な関数。Nodeでテストする）
     │   ├── sky-drag.ts           # 空をつかんで時刻を回す（レイの向きから進める時間）
     │   ├── move.ts               # スティックで歩く（向いている方向への移動と、歩ける範囲）
+    │   ├── hand-touch.ts         # 手で水と草に触れる（波紋を出す間隔、草に触れたか）
+    │   ├── pebble.ts             # 投げた石の水切り（跳ねるか沈むか）
+    │   ├── breath.ts             # 呼吸に合わせる（両手の上げ下げから風の強まり）
+    │   ├── lod.ts                # 木の LOD の振り分け
     │   └── rain-catch.ts         # 雨を手で受ける（手に当たる粒の数）
     ├── runtime/
     │   ├── environment.ts        # 体験の中で共有する環境のコントローラー
@@ -139,6 +153,12 @@ mainにpushすると、GitHub Actionsが[GitHub Pages](https://knk1313.github.io
     │   ├── celestial.ts          # 空に太陽と月を描く
     │   ├── clouds.ts             # 空の雲と星を描き、風で流す。木の葉の揺れも同じ風で動かす
     │   ├── move.ts               # スティックで歩く
+    │   ├── hand-touch.ts         # 手で水と草に触れる
+    │   ├── pebbles.ts            # 拾って投げる小石（物理、つかむ、水切り）
+    │   ├── ripples.ts            # 手や石が水に触れたときの波紋
+    │   ├── breath.ts             # 呼吸に合わせて風を強める
+    │   ├── tree-lod.ts           # 木と茂みの LOD
+    │   ├── ground-ao.ts          # 焼いた地面の陰りを読み込む
     │   ├── sky-grab.ts           # 空をつかんで時刻を回す
     │   ├── haptics.ts            # コントローラーを振動させる
     │   ├── place.ts              # 選んだ場所のシーンを読み込む
@@ -167,12 +187,15 @@ mainにpushすると、GitHub Actionsが[GitHub Pages](https://knk1313.github.io
 
 コントローラーのトリガーか、ハンドトラッキングのピンチ（親指と人差し指をつまむ）で、目の前にパネルが出る。空に向けて押したときは、パネルは出さず、下の「空を回す」になる。森・海辺・晴れ・雨のボタンから選ぶと、パネルは消える。何も選ばなくても約5秒で消える。体験の始まりに一度だけ、操作の案内が出る。
 
-### 歩く・空を回す・雨を受ける
+### 歩く・空を回す・手で触れる
 
 - **歩く**：コントローラーのスティック（左右どちらでも）を倒すと歩ける。前後に倒すと今見ている方向へ進み、横に倒すと向きを変えずに横へ動く。向きは体や頭を回して変える。場所を切り替えると、立ち位置に戻る
-
 - **空を回す**：レイを空（水平から20度より上）に向けて押したまま横に動かすと、時刻が回る。西へ動かすと進み、東へ動かすと戻る（東から西まで動かすと12時間）。太陽と月、空の色、光がついてきて、手元に時刻が出る。ちょうどの時をまたぐたびに、コントローラーが震える
 - **雨を受ける**：雨の中に手を出すと、粒が手に落ちてきてはじけ、輪が広がって大小のしぶきが飛ぶ。一部は水滴になって手の上に残り、ゆっくり伝って消える。当たった瞬間に手の位置から音が鳴り、コントローラーが小さく震える。手に当たる粒の数は雨の量で変わる
+- **水に触れる**：小川や海に手を入れると、波紋が広がってしぶきが飛び、「ちゃぷっ」と鳴って震える。水の中で手を動かすと波紋が続き、手を出すとしずくが落ちる
+- **草や葉に触れる**：手の近くの草と葉は、手から離れる向きに押し分けられる。雨で濡れた草を速くなでると、しずくが飛ぶ
+- **石を拾って投げる**：足元と水辺の小石を、グリップか手のピンチでつかめる。投げて水面に速く浅く当たると跳ね（水切り）、遅いと沈んで、しばらくすると元の場所に戻る
+- **呼吸に合わせる**：両手をゆっくり持ち上げると、風が強まり、雲と葉が速く流れ、風と波の音も強まる。下ろすと静まる
 
 ### 開発中に環境を変える
 

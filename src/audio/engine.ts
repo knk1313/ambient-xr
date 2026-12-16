@@ -21,7 +21,7 @@ import {
   STREAM,
 } from './config.js';
 import { type Emitter, EMITTERS, emitterCount } from './emitters.js';
-import { ImpactVoice } from './impact.js';
+import { type ImpactTone, ImpactVoice } from './impact.js';
 import { createSampleSource } from './sample.js';
 import type { SoundSource } from './source.js';
 import {
@@ -308,8 +308,8 @@ export class SoundscapeEngine {
    * 手に当たる雨粒のような、操作に応じて鳴らす短い音の経路を作る。
    * 自然音の音量の操作（solo、空間とステレオの切り替え）は受けず、いつも手の位置から空間に鳴らす
    */
-  createImpactVoice(seed: number): ImpactVoice {
-    return new ImpactVoice(this.ctx, this.master, seed);
+  createImpactVoice(seed: number, tone: ImpactTone = 'drop'): ImpactVoice {
+    return new ImpactVoice(this.ctx, this.master, seed, tone);
   }
 
   /** 左右の耳の音の大きさ（RMS） */

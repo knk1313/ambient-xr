@@ -14,6 +14,7 @@ import {
   RingGeometry,
   Vector3,
 } from '@iwsdk/core';
+import { breath } from '../runtime/breath.js';
 import { environment, latestScene } from '../runtime/environment.js';
 import { beachHeight, SEA_LEVEL, SHORE_X, STREAM, streamZ } from '../scene-assets/lib/layout.js';
 import { natureWetness } from '../scene-assets/lib/nature-material.js';
@@ -165,7 +166,7 @@ vNear = smoothstep(0.4, 1.6, length(toCam));`,
     if (active === 0) return;
 
     this.player.head.getWorldPosition(this.head);
-    const wind = latestScene.params.wind * WIND_SPEED;
+    const wind = Math.min(1, latestScene.params.wind + breath.gust * 0.5) * WIND_SPEED;
     this.windUniform.value = wind;
     const d = this.drops;
     for (let i = 0; i < active; i += 1) {

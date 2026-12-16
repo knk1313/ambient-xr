@@ -8,12 +8,14 @@
  */
 
 import {
+  type Texture,
   DataTexture,
   LinearMipmapLinearFilter,
   MeshStandardMaterial,
   RepeatWrapping,
   RGBAFormat,
   UnsignedByteType,
+  Vector4,
 } from '@iwsdk/core';
 import { tileCells, tileFbm } from './noise.js';
 
@@ -81,18 +83,53 @@ export const natureWetness = { value: 0 };
  */
 export const natureWind = { time: { value: 0 }, strength: { value: 0 } };
 
+/**
+ * 葉を押し分ける手の位置。xyz はワールドの位置（m）、w は手が出ていれば 1。HandTouchSystem が毎フレーム書く。
+ * 手の近くの葉と草は、手から離れる向きに押され、手が去ると戻る
+ */
+export const natureTouch = { left: { value: new Vector4(0, -100, 0, 0) }, right: { value: new Vector4(0, -100, 0, 0) } };
+
 /** 濡れたときに色に掛ける値と、粗さ（チャンネルごと。順は R 樹皮、G 岩、B 葉、A 地面） */
 const WET_DARKEN = [0.6, 0.62, 0.78, 0.55] as const;
 const WET_ROUGHNESS = [0.42, 0.3, 0.38, 0.22] as const;
 
-function createNatureMaterial(): MeshStandardMaterial {
+/** 1×1 の白いテクスチャ。焼いた陰りを読み込むまでの代わり（陰りなし） */
+function whiteTexture(): DataTexture {
+  const t = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, RGBAFormat, UnsignedByteType);
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
+ * 地面の焼いた陰り（scripts/bake-ground-ao.ts が作る KTX2）。GroundAoSystem が場所ごとに読み込んで差し替える。
+ * size は焼いた範囲の一辺（m）、strength は効かせる強さ（0 で陰りなし）
+ */
+export const groundAo: { map: { value: Texture }; size: { value: number }; strength: { value: number } } = {
+  map: { value: whiteTexture() },
+  size: { value: 96 },
+  strength: { value: 0 },
+};
+
+let sharedDetail: DataTexture | null = null;
+
+/** ground を true にすると、地面と草のための素材（焼いた陰りを足元に落とす）にする */
+function createNatureMaterial(ground = false): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
-  const detailTex = createDetailTexture();
+  sharedDetail ??= createDetailTexture();
+  const detailTex = sharedDetail;
+  // 地面の素材だけ、焼いた陰りを読む。別のシェーダーとしてコンパイルされるよう、キャッシュの鍵も分ける
+  if (ground) (material as unknown as { defines: Record<string, string> }).defines = { USE_GROUND_AO: '' };
+  material.customProgramCacheKey = () => (ground ? 'nature-ground' : 'nature');
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uDetailTex = { value: detailTex };
     shader.uniforms.uWetness = natureWetness;
     shader.uniforms.uWindTime = natureWind.time;
     shader.uniforms.uWindStrength = natureWind.strength;
+    shader.uniforms.uHandL = natureTouch.left;
+    shader.uniforms.uHandR = natureTouch.right;
+    shader.uniforms.uGroundAo = groundAo.map;
+    shader.uniforms.uGroundAoSize = groundAo.size;
+    shader.uniforms.uGroundAoStrength = groundAo.strength;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -101,8 +138,22 @@ attribute vec2 detailUv;
 attribute vec4 detailMask;
 uniform float uWindTime;
 uniform float uWindStrength;
+uniform vec4 uHandL;
+uniform vec4 uHandR;
+// 手から離れる向きの押し。届く半径は 0.35m、手に近いほど強い
+vec3 handPush(vec3 wp, vec4 hand) {
+  if (hand.w < 0.5) return vec3(0.0);
+  vec3 d = wp - hand.xyz;
+  float dist = length(d);
+  if (dist > 0.35) return vec3(0.0);
+  float k = 1.0 - dist / 0.35;
+  return normalize(vec3(d.x, d.y * 0.25, d.z) + vec3(1e-4)) * k * k * 0.16;
+}
 varying vec2 vDetailUv;
-varying vec4 vDetailMask;`,
+varying vec4 vDetailMask;
+#ifdef USE_GROUND_AO
+varying vec2 vGroundXZ;
+#endif`,
       )
       .replace(
         '#include <begin_vertex>',
@@ -119,7 +170,21 @@ float swayHeight = max(0.0, position.y) / 5.0;
 float swayPhase = uWindTime * (1.1 + uWindStrength) + dot(swayOrigin.xz, vec2(0.37, 0.21));
 float swayAmp = detailMask.b * swayHeight * swayHeight * (0.03 + 0.12 * uWindStrength);
 transformed.x += (sin(swayPhase) + 0.35 * sin(swayPhase * 2.7 + position.z * 3.0)) * swayAmp;
-transformed.z += (cos(swayPhase * 0.8) * 0.5 + 0.3 * sin(swayPhase * 3.1 + position.x * 3.0)) * swayAmp;`,
+transformed.z += (cos(swayPhase * 0.8) * 0.5 + 0.3 * sin(swayPhase * 3.1 + position.x * 3.0)) * swayAmp;
+// 手が触れた葉と草を押し分ける。押しはワールドで求め、部品の座標に戻して足す
+if (detailMask.b > 0.0) {
+#ifdef USE_INSTANCING
+  mat4 touchToWorld = modelMatrix * instanceMatrix;
+#else
+  mat4 touchToWorld = modelMatrix;
+#endif
+  vec3 touchWorld = (touchToWorld * vec4(transformed, 1.0)).xyz;
+  vec3 push = handPush(touchWorld, uHandL) + handPush(touchWorld, uHandR);
+  if (dot(push, push) > 0.0) transformed += inverse(mat3(touchToWorld)) * (push * detailMask.b);
+}
+#ifdef USE_GROUND_AO
+vGroundXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
+#endif`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -127,6 +192,12 @@ transformed.z += (cos(swayPhase * 0.8) * 0.5 + 0.3 * sin(swayPhase * 3.1 + posit
         `#include <common>
 uniform sampler2D uDetailTex;
 uniform float uWetness;
+#ifdef USE_GROUND_AO
+uniform sampler2D uGroundAo;
+uniform float uGroundAoSize;
+uniform float uGroundAoStrength;
+varying vec2 vGroundXZ;
+#endif
 const vec4 WET_DARKEN = vec4(${WET_DARKEN.join(', ')});
 const vec4 WET_ROUGHNESS = vec4(${WET_ROUGHNESS.join(', ')});
 varying vec2 vDetailUv;
@@ -152,7 +223,12 @@ diffuseColor.rgb *= 1.0 + (detailH - 0.5) * 2.0 * dot(DETAIL_CONTRAST, vDetailMa
 // 濡れ具合。地面は模様の暗いところ（くぼみ）ほど先に、強く濡れる
 float wetHere = uWetness * mix(1.0, smoothstep(0.75, 0.25, detailH) * 0.6 + 0.55, vDetailMask.a);
 wetHere = clamp(wetHere, 0.0, 1.0);
-diffuseColor.rgb *= mix(1.0, dot(WET_DARKEN, vDetailMask), wetHere);`,
+diffuseColor.rgb *= mix(1.0, dot(WET_DARKEN, vDetailMask), wetHere);
+#ifdef USE_GROUND_AO
+// ビルドの段階で焼いた、木・茂み・岩の足元の陰り
+float groundLight = texture2D(uGroundAo, vGroundXZ / uGroundAoSize + 0.5).r;
+diffuseColor.rgb *= mix(1.0, groundLight, uGroundAoStrength);
+#endif`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -170,3 +246,6 @@ normal = detailPerturb(-vViewPosition, normal, vec2(dFdx(detailH), dFdy(detailH)
 
 /** 木・岩・地面で共有する素材。モジュールごとに1つだけ作る */
 export const natureMaterial = createNatureMaterial();
+
+/** 地面と草の素材。natureMaterial に、焼いた足元の陰りを足したもの */
+export const groundMaterial = createNatureMaterial(true);

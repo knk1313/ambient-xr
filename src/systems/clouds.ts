@@ -12,6 +12,7 @@ import {
   UnsignedByteType,
   Vector3,
 } from '@iwsdk/core';
+import { breath } from '../runtime/breath.js';
 import { latestScene } from '../runtime/environment.js';
 import { natureWind } from '../scene-assets/lib/nature-material.js';
 import { tileFbm } from '../scene-assets/lib/noise.js';
@@ -157,7 +158,7 @@ export class CloudSystem extends createSystem({}) {
     const u = this.material.uniforms;
     u.uCover.value = CLEAR_COVER + (1 - CLEAR_COVER) * p.cloudCover;
     // 風は東（+X）へ吹くので、模様は西へずらす
-    this.offset.x -= (0.15 + p.wind) * DRIFT * delta;
+    this.offset.x -= (0.15 + p.wind + breath.gust) * DRIFT * delta;
     this.offset.y += 0.2 * DRIFT * delta;
     (u.uOffset.value as number[])[0] = this.offset.x;
     (u.uOffset.value as number[])[1] = this.offset.y;
@@ -190,7 +191,8 @@ export class CloudSystem extends createSystem({}) {
     u.uTime.value += delta;
     // 木の葉の揺れも、同じ風で動かす
     natureWind.time.value += delta;
-    natureWind.strength.value = p.wind;
+    // 呼吸に合わせて両手を上げると、風が強まる（BreathSystem）
+    natureWind.strength.value = Math.min(1, p.wind + breath.gust * 0.6);
 
     this.player.head.getWorldPosition(this.head);
     this.mesh.position.copy(this.head);

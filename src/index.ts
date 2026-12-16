@@ -1,29 +1,44 @@
 import { World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
+import { renderScaleFrom } from './runtime/render-options.js';
 import { AtmosphereSystem } from './systems/atmosphere.js';
+import { BreathSystem } from './systems/breath.js';
 import { CelestialSystem } from './systems/celestial.js';
 import { CloudSystem } from './systems/clouds.js';
+import { GroundAoSystem } from './systems/ground-ao.js';
+import { HandTouchSystem } from './systems/hand-touch.js';
 import { HintSystem } from './systems/hint.js';
 import { MoveSystem } from './systems/move.js';
+import { PebbleSystem } from './systems/pebbles.js';
 import { PlaceSystem } from './systems/place.js';
 import { RainCatchSystem } from './systems/rain-catch.js';
+import { RippleSystem } from './systems/ripples.js';
 import { RainSystem } from './systems/rain.js';
 import { SelectorSystem } from './systems/selector.js';
 import { SkyGrabSystem } from './systems/sky-grab.js';
 import { SoundscapeSystem } from './systems/soundscape.js';
+import { TreeLodSystem } from './systems/tree-lod.js';
 import { WaterSystem } from './systems/water.js';
 
 World.create(
   document.getElementById('scene-container') as HTMLDivElement,
   projectOptions,
 ).then(async (world) => {
+  // XR の描く解像度の倍率。セッションの始まる前にだけ変えられる（?render-scale=0.9 など）
+  world.renderer.xr.setFramebufferScaleFactor(renderScaleFrom(location.search));
   world.registerSystem(AtmosphereSystem);
   world.registerSystem(CelestialSystem);
+  world.registerSystem(BreathSystem);
   world.registerSystem(CloudSystem);
   world.registerSystem(RainSystem);
+  world.registerSystem(HandTouchSystem);
+  world.registerSystem(PebbleSystem);
   world.registerSystem(RainCatchSystem);
+  world.registerSystem(RippleSystem);
   world.registerSystem(PlaceSystem);
+  world.registerSystem(GroundAoSystem);
   world.registerSystem(WaterSystem);
+  world.registerSystem(TreeLodSystem);
   world.registerSystem(MoveSystem);
   world.registerSystem(SkyGrabSystem);
   world.registerSystem(SelectorSystem);

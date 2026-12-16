@@ -8,6 +8,7 @@ import {
 } from '@iwsdk/core';
 import type { Place, Weather } from '../environment/state.js';
 import { environment } from '../runtime/environment.js';
+import { nearPebble } from '../runtime/pebbles.js';
 import { uiState } from '../runtime/ui-state.js';
 import { placeInFront } from './head.js';
 import { isSkyGrab } from './sky-grab.js';
@@ -53,6 +54,7 @@ export class SelectorSystem extends createSystem({}) {
   private session: XRSession | null = null;
   private readonly onSelectStart = (event: XRInputSourceEvent) => this.handleSelectStart(event.inputSource);
   private readonly head = new Vector3();
+  private readonly grip = new Vector3();
   /** パネルを開いたときに呼ぶ。最初の案内（HintSystem）を消すのに使う */
   static onOpen: (() => void) | null = null;
 
@@ -98,6 +100,10 @@ export class SelectorSystem extends createSystem({}) {
   private handleSelectStart(source: XRInputSource): void {
     // 空に向けた押し込みは、空をつかんで時刻を回す操作（SkyGrabSystem）に譲る
     if (this.open || isSkyGrab(source, this.player.raySpaces, this.head)) return;
+    // 小石をつまんだとき（ハンドトラッキングのピンチ）は、石を拾う操作に譲る
+    const side = source.handedness === 'left' ? 'left' : 'right';
+    this.player.gripSpaces[side].getWorldPosition(this.grip);
+    if (nearPebble(this.grip.x, this.grip.y, this.grip.z)) return;
     this.show();
   }
 
