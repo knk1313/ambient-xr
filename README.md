@@ -2,7 +2,7 @@
 
 VR空間の中で選んだ場所・時刻・天気に合わせて、風景と音を一緒に変える体験である。Meta Questで動かし、IWSDK（Meta Immersive Web SDK）とWebXRを使ってTypeScriptで作る。自然音は、[nature-audio-gen](https://github.com/knk1313/nature-audio-gen)のモデルをブラウザーの中で動かして生成する。
 
-開発の計画は、GitHubの[マイルストーン](https://github.com/knk1313/ambient-xr/milestones)とIssueで管理している。
+計画は、GitHubの[マイルストーン](https://github.com/knk1313/ambient-xr/milestones)とIssueにある。
 
 ## 開発環境
 
@@ -64,42 +64,42 @@ uv run python -m nature_audio_gen.export_onnx configs/serve/ambient.yaml --out .
 
 ## PWA
 
-Questのアプリ一覧から起動できるよう、PWAのマニフェストとアイコンを置いている。Questにインストールしたアプリ（TWA）として起動したときは、すぐVR空間に入る。ブラウザーのタブで開いたときは、今までどおり「Enter XR」のボタンから入る。
+Questにインストールしたアプリ（TWA）として起動したときは、すぐVR空間に入る。ブラウザーのタブでは「Enter XR」から入る。APKの作り方は、まだ決めていない（[#20](https://github.com/knk1313/ambient-xr/issues/20)）。
 
-アイコンは`node scripts/generate-icons.ts`で作り直せる。公開先と、Questに入れるAPKの作り方は、まだ決めていない（[#20](https://github.com/knk1313/ambient-xr/issues/20)）。
+公開版は、一度開くとService Workerが全ファイル（44MB）を保存し、次からは通信がなくても起動できる。新しい版は、通信のあるときに裏で保存し、ページをすべて閉じて開き直すと切り替わる。
 
 ## Questの実機で開く
 
-mainにpushすると、GitHub Actionsが[GitHub Pages](https://knk1313.github.io/ambient-xr/)に公開する（`.github/workflows/pages.yml`）。Questのブラウザーでこのページを開き、「Enter XR」で入れば、Macがなくても動く。
+mainにpushすると、GitHub Actionsが[GitHub Pages](https://knk1313.github.io/ambient-xr/)に公開する（`.github/workflows/pages.yml`）。Questのブラウザーで開けば、Macがなくても動く。
 
-開発中の変更を実機で確かめるときは、QuestをUSBでMacにつなぎ、`adb reverse`でページを`localhost`に中継して開く。最初の1回だけ、次の準備をする。
+開発中の変更は、QuestをUSBでMacにつなぎ、`adb reverse`でページを`localhost`に中継して確かめる。最初の1回だけ、次の準備をする。
 
 1. `brew install android-platform-tools`で、adbを入れる
 2. スマホのMeta Horizonアプリで、Questの開発者モードをオンにする
 3. QuestをUSBでつなぎ、Questの中で「USBデバッグを許可」を選ぶ。`adb devices`にQuestが出ればよい
 
-`npm run dev`を起動してから`adb reverse tcp:8081 tcp:8081`で中継を張り、Questのブラウザーで`https://localhost:8081/`を開く。証明書の警告は「詳細」から進める。ケーブルを抜き差ししたときやQuestを再起動したときは、中継を張り直す。APIサーバーの音を使うときは、`adb reverse tcp:8765 tcp:8765`も張る。
+`npm run dev`を起動してから`adb reverse tcp:8081 tcp:8081`で中継を張り、Questのブラウザーで`https://localhost:8081/`を開く。証明書の警告は「詳細」から進める。ケーブルの抜き差しやQuestの再起動のあとは、中継を張り直す。APIサーバーの音を使うときは、`adb reverse tcp:8765 tcp:8765`も張る。
 
 モデルの音が生成できているかは、Macのブラウザーの`chrome://inspect`でQuestのページのコンソールを開き、`ambient.audio().streams`で確かめる。`speed`が1を下回ると、生成が間に合わずに途切れる。
 
 ## ディレクトリの構成
 
-主なファイルとディレクトリは次のとおり。
-
 ```text
 .
 ├── iwsdk.config.json             # シーン、アセット、コンポーネント、XRの機能の設定（Viteの設定より優先される）
-├── CREDITS.md                    # 録音の出典
+├── CREDITS.md                    # 音と3Dモデルの出典
 ├── public/
 │   ├── models/                   # 雨・風・波・川のモデル（nature-audio-gen から書き出した ONNX）
 │   ├── baked/                    # ビルドの段階で焼いた地面の陰り（KTX2、npm run bake で作る）
 │   ├── basis/                    # KTX2 を GPU の圧縮形式に変換する Basis の変換器
+│   ├── input-profiles/           # 手とコントローラー
 │   ├── manifest.webmanifest      # PWA のマニフェスト
 │   ├── icons/                    # PWA のアイコン（scripts/generate-icons.ts で作る）
 │   ├── scenes/                   # 場所ごとのシーンの構成（forest、coast）
 │   └── ui/
 │       └── selector.uikitml      # 場所と天気を選ぶパネル（アイコンのボタン4つ）
 ├── scripts/
+│   ├── offline/                  # Service Workerとビルドのプラグイン
 │   ├── checks/                   # 管理されたブラウザーで動作を確かめるスクリプト（README あり）
 │   ├── generate-scenes.ts        # 森と海辺の木・茂み・岩の初期配置を作る
 │   ├── bake-ground-ao.ts         # 地面の陰りを焼き、KTX2 に書き出す（npm run bake）

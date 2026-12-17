@@ -1,5 +1,7 @@
-import { World } from '@iwsdk/core';
+import { AssetManager, DEFAULT_PROFILES_PATH, World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
+import { bundledProfileUrl } from './runtime/input-profiles.js';
+import { enableOffline } from './runtime/offline.js';
 import { renderScaleFrom } from './runtime/render-options.js';
 import { AtmosphereSystem } from './systems/atmosphere.js';
 import { BreathSystem } from './systems/breath.js';
@@ -24,6 +26,10 @@ World.create(
   document.getElementById('scene-container') as HTMLDivElement,
   projectOptions,
 ).then(async (world) => {
+  // 手とコントローラーの形は XR に入ってから読むので、ここで差し替えれば間に合う
+  AssetManager.loadingManager.setURLModifier((url) =>
+    bundledProfileUrl(url, DEFAULT_PROFILES_PATH, `${import.meta.env.BASE_URL}input-profiles`),
+  );
   // XR の描く解像度の倍率。セッションの始まる前にだけ変えられる（?render-scale=0.9 など）
   world.renderer.xr.setFramebufferScaleFactor(renderScaleFrom(location.search));
   world.registerSystem(AtmosphereSystem);
@@ -65,5 +71,7 @@ World.create(
     const { installDevHooks } = await import('./runtime/dev-hooks.js');
     world.registerSystem(FpsMeterSystem);
     installDevHooks();
+  } else {
+    void enableOffline();
   }
 });
